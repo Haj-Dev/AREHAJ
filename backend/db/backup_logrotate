@@ -1,6 +1,6 @@
 /var/log/backup.log {
     daily
-    rotate 14
+    rotate 7
     compress
     delaycompress
     missingok
