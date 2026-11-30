@@ -11,7 +11,6 @@ BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_backup_${DATE}.sql.gz"
 mkdir -p "$BACKUP_DIR"
 
 # Perform backup using pg_dump and compress with gzip
-# Ensure .pgpass file exists or use PGPASSWORD environment variable
 pg_dump -h "$DB_HOST" -U "$POSTGRES_USER" "$DB_NAME" | gzip > "$BACKUP_FILE"
 
 # Optional: Remove backups older than 7 days
