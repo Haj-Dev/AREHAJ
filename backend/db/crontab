@@ -1,0 +1,2 @@
+0 0 * * * /usr/bin/flock -n /tmp/backup.lock /usr/bin/backup.sh >> /var/log/backup.log 2>&1
+0 0 * * * /usr/bin/flock -n /tmp/cleanup.lock /usr/bin/cleanup_logs.sh
