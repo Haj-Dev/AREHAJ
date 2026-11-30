@@ -14,7 +14,7 @@ Currently planned additional features:
 
 | Name                          | Difficulty | Status  |
 | ----------------------------- | ---------- | ------- |
-| [ENG-ADR](ENG-ADR.md.md)      | 1          | planned |
+| [ENG-ADR](ENG-ADR.md)         | 1          | planned |
 | [SEC-CRYPTO](SEC-CRYPTO.md)   | 2          | planned |
 | [SYS-HEALTH](SYS-HEALTH.md)   | 1          | planned |
 | [SYS-K8S](SYS-K8S.md)         | 3          | planned |
