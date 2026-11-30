@@ -3,11 +3,10 @@
 
 DB_HOST="localhost"
 BACKUP_DIR="/var/backup"
-BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_backup_${DATE}.sql.gz"
 PGPASSWORD="${PGPASSWORD:-$POSTGRES_PASSWORD}"
 DB_NAME="${DB_NAME:-$POSTGRES_DB}"
-
 DATE=$(date +%F)
+BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_backup_${DATE}.sql.gz"
 
 mkdir -p "$BACKUP_DIR"
 
