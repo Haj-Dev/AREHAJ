@@ -1,6 +1,6 @@
 # ENG-ADR - Architecture decision records
 
-- **Status**: Accepted as consideration
+- **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
 ## Added Features

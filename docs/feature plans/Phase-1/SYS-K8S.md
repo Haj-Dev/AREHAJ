@@ -1,6 +1,6 @@
 # SYS-K8S - Container orchestration
 
-- **Status**: Accepted as consideration
+- **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
 ## Added Features
