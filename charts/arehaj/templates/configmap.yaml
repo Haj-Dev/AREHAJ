@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "arehaj.fullname" . }}-api
+  labels:
+    {{- include "arehaj.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+data:
+  PGHOST: {{ include "arehaj.database.host" . | quote }}
+  PGPORT: {{ include "arehaj.database.port" . | quote }}
+  PGUSER: {{ include "arehaj.database.user" . | quote }}
+  PGDATABASE: {{ include "arehaj.database.name" . | quote }}
+  {{- with include "arehaj.database.sslMode" . }}
+  PGSSLMODE: {{ . | quote }}
+  {{- end }}
+  RUST_LOG: {{ .Values.api.logLevel | quote }}
