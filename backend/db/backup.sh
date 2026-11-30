@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 # Configuration
 
 DB_HOST="localhost"

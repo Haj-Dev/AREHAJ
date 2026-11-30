@@ -4,7 +4,9 @@ COPY init.sql /docker-entrypoint-initdb.d/init.sql
 
 COPY backup.sh /usr/bin/backup.sh
 COPY cleanup_logs.sh /usr/bin/cleanup_logs.sh
-RUN chmod 0755 /usr/bin/backup.sh /usr/bin/cleanup_logs.sh
+COPY restore_backup.sh /usr/bin/restore_backup.sh
+
+RUN chmod 0755 /usr/bin/backup.sh /usr/bin/cleanup_logs.sh /usr/bin/restore_backup.sh
 
 COPY crontab /etc/crontabs/postgres
 RUN chmod 0600 /etc/crontabs/postgres && chown postgres:postgres /etc/crontabs/postgres
