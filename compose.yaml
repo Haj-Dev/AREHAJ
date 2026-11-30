@@ -1,11 +1,39 @@
 # Works with `docker compose` and `podman compose`.
 #   Web + API:  docker compose up --build        -> http://localhost:8000
 #   Android:    docker compose run --rm --build android   -> ./out/app-release.apk
+#
+# Database credentials come from `.env` (copy `.env.example` to `.env` first).
 services:
+  db:
+    build: ./backend/db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      # Postgres 18+ stores data in a version-specific subdirectory, so the
+      # volume must be mounted at /var/lib/postgresql (not .../data).
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build: ./backend
     ports:
       - "8080:8080"
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    depends_on:
+      - db
 
   web:
     build: ./web
@@ -24,3 +52,6 @@ services:
         TARGET: ${TARGET:-android-arm64} # android-x64 for an x86 emulator
     volumes:
       - ./out:/out:Z # :Z = SELinux relabel for podman, harmless on docker
+
+volumes:
+  db-data:

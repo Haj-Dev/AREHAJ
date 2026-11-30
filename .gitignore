@@ -5,3 +5,4 @@ build/
 android/
 out/*
 !out/.gitkeep
+.env
