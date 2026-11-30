@@ -3,8 +3,6 @@
 - **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
-> "Tell me which dependency is failing."
-
 ## Added Features
 
 - A machine-readable HTTP endpoint, for example `GET /health`, returning JSON.

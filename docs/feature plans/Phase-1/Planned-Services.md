@@ -12,7 +12,8 @@ We must implement at least 5 Services, with a least half (3) using OAuth2.
 
 | Service  | OAuth2 |
 | -------- | ------ |
-| Google   | yes?   |
-| WhatsApp | yes?   |
-| Trello   | yes?   |
-| Discord  | yes?   |
+| Google   | yes    |
+| Linkedin | no     |
+| Trello   | no     |
+| Discord  | yes    |
+| Github   | yes    |

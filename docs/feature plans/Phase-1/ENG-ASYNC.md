@@ -3,7 +3,6 @@
 - **Status**: Accepted as consideration
 - **Date**: 2026-11-25
 
-> "A slow partner must not hold the whole product hostage or lose work."
 
 ## Added Features
 
