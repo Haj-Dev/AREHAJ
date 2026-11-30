@@ -3,8 +3,6 @@
 - **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
-> "Assume an attacker obtains the database. Limit what the dump reveals."
-
 ## Added Features
 
 - A pre-encryption database dump is captured and reviewed to identify the sensitive fields, starting with delegated third-party OAuth tokens.
