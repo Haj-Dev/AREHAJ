@@ -16,17 +16,17 @@ Currently planned additional features:
 | ----------------------------- | ---------- | ------- |
 | [ENG-ADR](ENG-ADR.md)         | 1          | planned |
 | [SEC-CRYPTO](SEC-CRYPTO.md)   | 2          | planned |
+| [SYS-BACKUP](SYS-BACKUP.md)   | 2          | planned |
 | [SYS-HEALTH](SYS-HEALTH.md)   | 1          | planned |
 | [SYS-K8S](SYS-K8S.md)         | 3          | planned |
-| [SYS-BACKUP](SYS-BACKUP.md)   | 2          | planned |
 | [SYS-RELEASE](SYS-RELEASE.md) | 2          | planned |
-| total                         | 11         |         |
+| [SYS-SECRETS](SYS-SECRETS.md) | 1          | planned |
+| total                         | 12         |         |
 
 Currently considered additional features (to be added or to replace another feature):
 
-| Name                          | Difficulty | Status           |
-| ----------------------------- | ---------- | ---------------- |
-| [ENG-ASYNC](ENG-ASYNC.md)     | 3          | in consideration |
-| [SEC-DEPS](SEC-DEPS.md)       | 1          | in consideration |
-| [SEC-GDPR](SEC-GDPR.md)       | 2          | in consideration |
-| [SYS-SECRETS](SYS-SECRETS.md) | 1          | in consideration |
+| Name                      | Difficulty | Status           |
+| ------------------------- | ---------- | ---------------- |
+| [ENG-ASYNC](ENG-ASYNC.md) | 3          | in consideration |
+| [SEC-DEPS](SEC-DEPS.md)   | 1          | in consideration |
+| [SEC-GDPR](SEC-GDPR.md)   | 2          | in consideration |
