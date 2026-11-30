@@ -3,8 +3,6 @@
 - **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
-> "I want to know exactly which version is running, and get yesterday's back in minutes when today's breaks."
-
 ## Added Features
 
 - Every integration into the main branch builds the server and web client images once, tags them with the commit they come from, and publishes them to a registry.
