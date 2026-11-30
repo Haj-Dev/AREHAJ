@@ -22,10 +22,11 @@ async fn hello(
             .map_err(internal_error)?;
     }
 
-    let name: String = sqlx::query_scalar("SELECT name FROM users ORDER BY id DESC LIMIT 1")
-        .fetch_one(&state.db)
-        .await
-        .map_err(internal_error)?;
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM users ORDER BY created_at DESC, id DESC LIMIT 1")
+            .fetch_one(&state.db)
+            .await
+            .map_err(internal_error)?;
 
     println!("user name: {name}");
 
