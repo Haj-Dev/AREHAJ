@@ -44,10 +44,10 @@ async fn register(
     State(state): State<AppState>,
     Json(data): Json<RegisterData>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let email = data.email;
-    let password = &data.password;
+    let email: String = data.email;
+    let password: String = data.password;
 
-    let hash = match hash_password(password) {
+    let hash = match hash_password(&password) {
         Ok(hash) => hash,
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     };
@@ -73,8 +73,8 @@ async fn login(
     State(state): State<AppState>,
     Json(data): Json<RegisterData>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let email = data.email;
-    let password = &data.password;
+    let email: String = data.email;
+    let password: String = data.password;
 
     let row = match sqlx::query("SELECT password FROM users WHERE email = $1")
         .bind(&email)
@@ -91,9 +91,12 @@ async fn login(
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     };
 
-    let hash = row.get("password");
+    let hash: String = match row.try_get("password") {
+        Ok(hash) => hash,
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    };
 
-    if verify_password(password, hash) {
+    if verify_password(&password, &hash) {
         Ok(Json(json!({ "message": "login successful" })))
     } else {
         Err((
