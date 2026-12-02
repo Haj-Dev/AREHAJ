@@ -7,7 +7,10 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
+use sqlx::{
+    postgres::{PgConnectOptions, PgPool, PgPoolOptions},
+    Row,
+};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -22,7 +25,6 @@ fn hash_password(password: &str) -> Result<String, argon2::password_hash::Error>
     Ok(hash.to_string()) // $argon2id$v=19$m=19456,t=2,p=1$...
 }
 
-#[allow(dead_code)]
 fn verify_password(password: &str, stored: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(stored) else {
         return false;
@@ -47,12 +49,7 @@ async fn register(
 
     let hash = match hash_password(password) {
         Ok(hash) => hash,
-        Err(e) => {
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("error: {}", e),
-            ))
-        }
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     };
 
     match sqlx::query("INSERT INTO users (email, password) VALUES ($1, $2)")
@@ -68,10 +65,41 @@ async fn register(
         {
             Err((StatusCode::CONFLICT, "email already exists!".to_string()))
         }
-        Err(e) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("error: {}", e),
-        )),
+        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    }
+}
+
+async fn login(
+    State(state): State<AppState>,
+    Json(data): Json<RegisterData>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let email = data.email;
+    let password = &data.password;
+
+    let row = match sqlx::query("SELECT password FROM users WHERE email = $1")
+        .bind(&email)
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(Some(n)) => n,
+        Ok(None) => {
+            return Err((
+                StatusCode::NOT_FOUND,
+                "email not found or wrong password!".to_string(),
+            ))
+        }
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    };
+
+    let hash = row.get("password");
+
+    if verify_password(password, hash) {
+        Ok(Json(json!({ "message": "login successful" })))
+    } else {
+        Err((
+            StatusCode::UNAUTHORIZED,
+            "email not found or wrong password!".to_string(),
+        ))
     }
 }
 
@@ -138,6 +166,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .route("/api/hello", get(hello))
         .route("/api/v1/register", post(register))
+        .route("/api/v1/login", post(login))
         .with_state(AppState { db });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
