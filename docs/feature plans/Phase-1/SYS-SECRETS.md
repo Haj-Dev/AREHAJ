@@ -23,4 +23,3 @@ Use of Trivy for secrets scanning, as it is a widely used and actively maintaine
 
 - [SEC-DEPS](SEC-DEPS.md)
 
----
