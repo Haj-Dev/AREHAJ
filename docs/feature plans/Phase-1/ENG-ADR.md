@@ -3,8 +3,6 @@
 - **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
-> "Leave the reasons behind important architecture choices, not a novel."
-
 ## Added Features
 
 - A versioned architecture decision record for each significant technical choice.

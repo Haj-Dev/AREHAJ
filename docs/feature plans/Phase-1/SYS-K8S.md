@@ -3,8 +3,6 @@
 - **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
-> "Run the product on an orchestrated cluster and survive the loss of one application instance."
-
 ## Added Features
 
 - A Helm chart that deploys the whole product: API, worker, web, and the database used by local deployments.
