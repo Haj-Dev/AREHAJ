@@ -1,13 +1,20 @@
-use axum::{extract::Query, extract::State, http::StatusCode, routing::get, Json, Router};
+mod metadata;
+mod user;
+
+use crate::user::{delete_me, login, logout, register};
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    routing::{delete, get, post},
+    Json, Router,
+};
+use axum_extra::extract::cookie::Key;
+use metadata::AppState;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use std::collections::HashMap;
+use std::env;
 use std::time::Duration;
-
-#[derive(Clone)]
-struct AppState {
-    db: PgPool,
-}
 
 async fn hello(
     State(state): State<AppState>,
@@ -20,6 +27,8 @@ async fn hello(
             .execute(&state.db)
             .await
             .map_err(internal_error)?;
+    } else {
+        return Err((StatusCode::BAD_REQUEST, "name is required".to_string()));
     }
 
     let name: String =
@@ -66,10 +75,23 @@ async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool
 async fn main() -> anyhow::Result<()> {
     // Connection settings come from the standard PG* environment variables.
     let db = connect_with_retry(&PgConnectOptions::new()).await?;
+    let bytes: String = match env::var("SECRET_BYTES") {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            return Err(anyhow::Error::from(e));
+        }
+    };
+
+    let key: Key = Key::from(bytes.as_bytes());
 
     let app = Router::new()
         .route("/api/hello", get(hello))
-        .with_state(AppState { db });
+        .route("/api/v1/user/register", post(register))
+        .route("/api/v1/user/login", post(login))
+        .route("/api/v1/user/logout", post(logout))
+        .route("/api/v1/user/delete_me", delete(delete_me))
+        .with_state(AppState { db, key });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
     println!("listening on :8080");
