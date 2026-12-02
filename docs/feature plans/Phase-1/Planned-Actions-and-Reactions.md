@@ -17,8 +17,6 @@ Actions:
 - On addition of a new row in Google Sheets
 - On creation of a new file in Google Drive
 - On creation of a new document in Google Docs
-- On receiving a message in WhatsApp
-- On creation of a new company post in Linkedin
 - On addition of a new event in Google Calendar
 - On completion of a Google forms
 - On publication of a new video from a Youtube channel
@@ -28,7 +26,6 @@ Reactions:
 - Sending an email
 - Add row in Google Sheets
 - Create file in Google Drive
-- Send WhatsApp Message
 - Create Linkedin Post
 - Create Google Calendar Event
 - Send Discord Message
@@ -39,4 +36,4 @@ Reactions:
 - Delete Google Sheet row
 - Create new Trello
 
-For a total of 10 Actions and 13 Reactions.
+For a total of 8 Actions and 12 Reactions.
