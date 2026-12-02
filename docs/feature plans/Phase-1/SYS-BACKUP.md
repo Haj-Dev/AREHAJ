@@ -3,8 +3,6 @@
 - **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
-> "Do not tell me you have backups; restore one."
-
 ## Added Features
 
 - A scheduled job creates timestamped PostgreSQL backups outside the database container.

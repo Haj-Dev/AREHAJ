@@ -1,0 +1,19 @@
+#!/bin/sh
+# Configuration
+
+DB_HOST="localhost"
+BACKUP_DIR="/var/backup"
+PGPASSWORD="${PGPASSWORD:-$POSTGRES_PASSWORD}"
+DB_NAME="${DB_NAME:-$POSTGRES_DB}"
+DATE=$(date +%F)
+BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_backup_${DATE}.sql.gz"
+
+mkdir -p "$BACKUP_DIR"
+
+# Perform backup using pg_dump and compress with gzip
+pg_dump -h "$DB_HOST" -U "$POSTGRES_USER" "$DB_NAME" | gzip > "$BACKUP_FILE"
+
+# Optional: Remove backups older than 7 days
+find "$BACKUP_DIR" -name "${DB_NAME}_backup_*.sql.gz" -mtime +7 -delete
+
+echo "Backup completed: $BACKUP_FILE"   
