@@ -32,6 +32,7 @@ services:
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
+      SECRET_BYTES: ${SECRET_BYTES}
     depends_on:
       - db
 

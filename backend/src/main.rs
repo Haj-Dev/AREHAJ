@@ -5,6 +5,7 @@ use argon2::{
 use axum::{
     extract::Query, extract::State, http::StatusCode, routing::get, routing::post, Json, Router,
 };
+use axum_extra::extract::cookie::{Cookie, Key, PrivateCookieJar, SameSite};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{
@@ -12,11 +13,19 @@ use sqlx::{
     Row,
 };
 use std::collections::HashMap;
+use std::env;
 use std::time::Duration;
 
 #[derive(Clone)]
 struct AppState {
     db: PgPool,
+    key: Key,
+}
+
+#[derive(Deserialize)]
+struct RegisterData {
+    email: String,
+    password: String,
 }
 
 fn hash_password(password: &str) -> Result<String, argon2::password_hash::Error> {
@@ -34,10 +43,10 @@ fn verify_password(password: &str, stored: &str) -> bool {
         .is_ok()
 }
 
-#[derive(Deserialize)]
-struct RegisterData {
-    email: String,
-    password: String,
+impl axum::extract::FromRef<AppState> for Key {
+    fn from_ref(state: &AppState) -> Self {
+        state.key.clone()
+    }
 }
 
 async fn register(
@@ -70,18 +79,19 @@ async fn register(
 }
 
 async fn login(
+    jar: PrivateCookieJar,
     State(state): State<AppState>,
     Json(data): Json<RegisterData>,
-) -> Result<Json<Value>, (StatusCode, String)> {
+) -> Result<PrivateCookieJar, (StatusCode, String)> {
     let email: String = data.email;
     let password: String = data.password;
 
-    let row = match sqlx::query("SELECT password FROM users WHERE email = $1")
+    let row = match sqlx::query("SELECT id, password FROM users WHERE email = $1")
         .bind(&email)
         .fetch_optional(&state.db)
         .await
     {
-        Ok(Some(n)) => n,
+        Ok(Some(row)) => row,
         Ok(None) => {
             return Err((
                 StatusCode::UNAUTHORIZED,
@@ -96,14 +106,31 @@ async fn login(
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     };
 
-    if verify_password(&password, &hash) {
-        Ok(Json(json!({ "message": "login successful" })))
-    } else {
-        Err((
+    if !verify_password(&password, &hash) {
+        return Err((
             StatusCode::UNAUTHORIZED,
             "email not found or wrong password!".to_string(),
-        ))
+        ));
     }
+
+    let id: i32 = match row.try_get("id") {
+        Ok(id) => id,
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    };
+
+    let cookie = Cookie::build(("id", id.to_string()))
+        .path("/")
+        .http_only(true)
+        .secure(false)
+        .same_site(SameSite::Strict)
+        .build();
+    Ok(jar.add(cookie))
+}
+
+async fn logout(State(_): State<AppState>, jar: PrivateCookieJar) -> PrivateCookieJar {
+    let cookie = Cookie::build(("id", "")).path("/").build();
+
+    jar.remove(cookie)
 }
 
 async fn hello(
@@ -165,12 +192,22 @@ async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool
 async fn main() -> anyhow::Result<()> {
     // Connection settings come from the standard PG* environment variables.
     let db = connect_with_retry(&PgConnectOptions::new()).await?;
+    let bytes: String = match env::var("SECRET_BYTES") {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            return Err(anyhow::Error::from(e));
+        }
+    };
+
+    let key: Key = Key::from(bytes.as_bytes());
 
     let app = Router::new()
         .route("/api/hello", get(hello))
         .route("/api/v1/register", post(register))
         .route("/api/v1/login", post(login))
-        .with_state(AppState { db });
+        .route("/api/v1/logout", post(logout))
+        .with_state(AppState { db, key });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
     println!("listening on :8080");
