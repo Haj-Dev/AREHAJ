@@ -1,16 +1,20 @@
+mod metadata;
+mod user;
+
+use crate::user::{delete_me, login, logout, register};
 use axum::{
-    extract::Query, extract::State, http::StatusCode, routing::get, routing::post, Json, Router,
+    extract::{Query, State},
+    http::StatusCode,
+    routing::{delete, get, post},
+    Json, Router,
 };
 use axum_extra::extract::cookie::Key;
+use metadata::AppState;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use std::collections::HashMap;
 use std::env;
 use std::time::Duration;
-mod metadata;
-mod user;
-use metadata::AppState;
-use user::{login, logout, register};
 
 async fn hello(
     State(state): State<AppState>,
@@ -83,9 +87,10 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/api/hello", get(hello))
-        .route("/api/v1/register", post(register))
-        .route("/api/v1/login", post(login))
-        .route("/api/v1/logout", post(logout))
+        .route("/api/v1/user/register", post(register))
+        .route("/api/v1/user/login", post(login))
+        .route("/api/v1/user/logout", post(logout))
+        .route("/api/v1/user/delete_me", delete(delete_me))
         .with_state(AppState { db, key });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;

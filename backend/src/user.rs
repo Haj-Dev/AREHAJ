@@ -118,3 +118,35 @@ pub async fn logout(State(_): State<AppState>, jar: PrivateCookieJar) -> Private
 
     jar.remove(cookie)
 }
+
+pub async fn delete_me(
+    State(state): State<AppState>,
+    jar: PrivateCookieJar,
+) -> Result<PrivateCookieJar, (StatusCode, String)> {
+    let data = match jar.get("id") {
+        Some(data) => data,
+        None => return Err((StatusCode::UNAUTHORIZED, "No cookie found!".to_string())),
+    };
+
+    let id: i32 = match data.value().parse::<i32>() {
+        Ok(id) => id,
+        Err(e) => return Err((StatusCode::BAD_REQUEST, format!("error: {}", e))),
+    };
+
+    let cookie = Cookie::build(("id", "")).path("/").build();
+
+    match sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(id)
+        .execute(&state.db)
+        .await
+    {
+        Ok(res) => {
+            if res.rows_affected() > 0 {
+                Ok(jar.remove(cookie))
+            } else {
+                Err((StatusCode::UNAUTHORIZED, "No user found!".to_string()))
+            }
+        }
+        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    }
+}
