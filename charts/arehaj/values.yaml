@@ -1,0 +1,196 @@
+# Default values for the AREHAJ chart.
+#
+# The bundled PostgreSQL instance is optional: set `database.enabled` to false
+# and fill `externalDatabase` to use a managed or otherwise external database.
+
+global:
+  # Optional registry prefix applied to every image, for example
+  # "ghcr.io/haj-dev/arehaj". Leave empty to use each repository as written.
+  imageRegistry: ""
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+api:
+  replicaCount: 2
+
+  image:
+    repository: ghcr.io/haj-dev/arehaj/backend
+    # Empty falls back to Chart.appVersion. Pin a published release tag in
+    # managed deployments.
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  service:
+    # The web image proxies /api/ to the hostname "backend", so this name must
+    # stay "backend" unless the web nginx configuration is changed.
+    name: backend
+    type: ClusterIP
+    port: 8080
+
+  # The chart's probes use a TCP socket on the API port so they do not depend
+  # on SYS-HEALTH. The API only starts listening after the database is
+  # reachable, so readiness also covers database connectivity at startup.
+  # The startup probe gives a slow database time to come up before liveness
+  # can restart the API.
+  startupProbe:
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 30
+  readinessProbe:
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 6
+  livenessProbe:
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  logLevel: info
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  # Leave empty to spread API replicas across nodes with a preferred
+  # podAntiAffinity rule.
+  affinity: {}
+
+worker:
+  # The worker deployment is ready for ENG-ASYNC, but there is no worker image
+  # yet. Enable it once the image exists.
+  enabled: false
+  replicaCount: 1
+
+  image:
+    repository: ghcr.io/haj-dev/arehaj/worker
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  command: []
+  args: []
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  logLevel: info
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+web:
+  replicaCount: 1
+
+  image:
+    repository: ghcr.io/haj-dev/arehaj/web
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 80
+    # Only used when type is NodePort.
+    nodePort: ""
+
+  readinessProbe:
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 6
+  livenessProbe:
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# The PostgreSQL instance deployed by this chart. Disable it to use
+# `externalDatabase` instead.
+database:
+  enabled: true
+
+  image:
+    repository: docker.io/library/postgres
+    tag: "19-alpine"
+    pullPolicy: IfNotPresent
+
+  name: arehaj
+  user: arehaj
+
+  # When both `password` and `existingSecret` are empty, the chart generates a
+  # random password and preserves it across upgrades.
+  password: ""
+  # Name of an existing Secret holding the password. When set, the chart does
+  # not create its own Secret.
+  existingSecret: ""
+  existingSecretPasswordKey: password
+
+  # Optional libpq sslmode, for example "require" or "verify-full".
+  sslMode: ""
+
+  persistence:
+    enabled: true
+    size: 1Gi
+    # Empty uses the cluster's default StorageClass.
+    storageClass: ""
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+# Used only when `database.enabled` is false.
+externalDatabase:
+  host: ""
+  port: 5432
+  name: arehaj
+  user: arehaj
+
+  # Either set `password` or point `existingSecret` at a Secret containing it.
+  password: ""
+  existingSecret: ""
+  existingSecretPasswordKey: password
+
+  sslMode: ""
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: arehaj.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
