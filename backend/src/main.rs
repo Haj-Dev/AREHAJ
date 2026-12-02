@@ -84,7 +84,7 @@ async fn login(
         Ok(Some(n)) => n,
         Ok(None) => {
             return Err((
-                StatusCode::NOT_FOUND,
+                StatusCode::UNAUTHORIZED,
                 "email not found or wrong password!".to_string(),
             ))
         }
