@@ -1,7 +1,10 @@
 use axum::{extract::Query, extract::State, http::StatusCode, routing::get, Json, Router};
+use axum_extra::extract::cookie::Key;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use std::collections::HashMap;
+use std::env;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Clone)]
@@ -66,10 +69,26 @@ async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool
 async fn main() -> anyhow::Result<()> {
     // Connection settings come from the standard PG* environment variables.
     let db = connect_with_retry(&PgConnectOptions::new()).await?;
+    sqlx::migrate!("./db/migrations").run(&db).await?;
+
+    let cookie_secret = env::var("SECRET_BYTES")?;
+    anyhow::ensure!(
+        cookie_secret.len() == 64,
+        "SECRET_BYTES must contain exactly 64 bytes for the login cookie key"
+    );
+    let cookie_key = Key::from(cookie_secret.as_bytes());
+    let oauth_config = backend::oauth::GoogleOAuthConfig::from_env()?;
+    let token_cipher = backend::oauth::TokenCipher::from_env()?;
+
+    let mut registry = backend::workflow::Registry::default();
+    backend::connectors::gmail::register(&mut registry).map_err(anyhow::Error::msg)?;
+    let oauth_routes = backend::oauth::routes(db.clone(), cookie_key, oauth_config, token_cipher);
 
     let app = Router::new()
         .route("/api/hello", get(hello))
-        .with_state(AppState { db });
+        .with_state(AppState { db })
+        .merge(oauth_routes)
+        .merge(backend::api::routes(Arc::new(registry)));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
     println!("listening on :8080");
