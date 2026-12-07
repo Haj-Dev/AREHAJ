@@ -1,0 +1,190 @@
+# Backend Architecture
+
+This directory contains the Rust API and workflow engine foundation, plus the PostgreSQL image configuration and database maintenance scripts. The backend is one Rust package: `src/main.rs` is the executable entry point and `src/lib.rs` exposes the reusable modules.
+
+## Layout
+
+```text
+backend/
+├── Cargo.toml
+├── Cargo.lock
+├── Dockerfile
+├── architecture.md
+├── db/
+│   ├── init.sql
+│   ├── migrations/
+│   ├── backup.sh
+│   ├── restore_backup.sh
+│   ├── cleanup_logs.sh
+│   ├── crontab
+│   ├── entrypoint.sh
+│   ├── postgresql.conf
+│   └── ...
+└── src/
+    ├── main.rs
+    ├── lib.rs
+    ├── api.rs
+    ├── oauth.rs
+    ├── store.rs
+    ├── connectors/
+    └── workflow/
+```
+
+## Rust Sources
+
+| File | Responsibility |
+| --- | --- |
+| [`Cargo.toml`](Cargo.toml) | Package metadata, Rust edition, and direct dependency declarations. |
+| [`Cargo.lock`](Cargo.lock) | Exact resolved dependency versions used by reproducible builds. |
+| [`Dockerfile`](Dockerfile) | Multi-stage Rust build. Copies the SQLx migrations into the build stage so they can be embedded in the binary. |
+
+### Application Modules
+
+| File | Responsibility |
+| --- | --- |
+| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, applies embedded SQLx migrations, loads cookie/OAuth secrets, registers Gmail connectors, mounts API routers, and serves HTTP on port `8080`. It also still contains the demo `/api/hello` endpoint. |
+| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `store`, and `workflow` modules for the binary and tests. |
+| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes: `GET /catalogue`, `POST /workflows/validate`, and `GET /openapi.json`. The validation handler currently receives an empty connection list and placeholder owner ID, so it cannot validate an authenticated user's saved connections yet. |
+| [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
+| [`src/store.rs`](src/store.rs) | PostgreSQL repository for creating workflows, adding immutable versions, reading the current owner-scoped workflow, loading connection summaries, and atomically allocating node IDs. These methods are not yet exposed as authenticated workflow CRUD routes. |
+| [`src/connectors/mod.rs`](src/connectors/mod.rs) | Connector module index. |
+| [`src/connectors/gmail.rs`](src/connectors/gmail.rs) | Gmail catalogue descriptors and executable connectors: `gmail.email_received` polls Gmail history and fetches messages; `gmail.send_email` builds MIME and sends it. Connector calls consume already-supplied access credentials; token decryption and refresh are not yet wired into run execution. |
+| [`src/workflow/mod.rs`](src/workflow/mod.rs) | Public exports for workflow definitions, catalogue contracts, validation/compiled types, template parsing, and execution. Also includes the workflow unit-test module. |
+| [`src/workflow/definition.rs`](src/workflow/definition.rs) | Serde data model for workflow definitions: trigger, ordered sequences, reactions, nested conditions, predicate operands/operators, IDs, and references. Unknown fields are rejected on the definition structs. |
+| [`src/workflow/catalogue.rs`](src/workflow/catalogue.rs) | Service/action/reaction descriptors, value and parameter types, connector traits, connector errors, execution context, and the registry. The registry checks descriptors against executable connector implementations and only publishes registered implementations. |
+| [`src/workflow/template.rs`](src/workflow/template.rs) | Small parser for `{{ node_id.output_key }}` references. It returns literal/reference segments and rejects malformed references. |
+| [`src/workflow/validation.rs`](src/workflow/validation.rs) | Compiles a definition against the catalogue and user connection summaries. Checks structure limits, IDs, node visibility, params, templates, predicates, output types, and connection scopes; returns all validation errors or a compiled workflow. |
+| [`src/workflow/engine.rs`](src/workflow/engine.rs) | In-memory executor for compiled workflows: resolves values, evaluates predicates, executes only the selected branch, records step outcomes, enforces required outputs, and retries transient connector failures. It does not claim or persist queued runs and does not resume a run after a crash. |
+| [`src/workflow/tests.rs`](src/workflow/tests.rs) | Unit tests for workflow parsing, compilation, reference scope, conditions, and runtime behavior. |
+
+## Adding Connector Actions and Reactions
+
+Connector implementations live under [`src/connectors/`](src/connectors/). Keep a provider's descriptors, API calls, response parsing, and provider-specific tests together in its own module, following [`src/connectors/gmail.rs`](src/connectors/gmail.rs).
+
+### 1. Create a provider module
+
+For a new provider, add a file such as `src/connectors/github.rs`, then export it from [`src/connectors/mod.rs`](src/connectors/mod.rs):
+
+```rust
+pub mod github;
+```
+
+If the provider needs a new external crate, confirm it before adding it to `Cargo.toml`.
+
+### 2. Describe the service and nodes
+
+Build one `ServiceDescriptor` containing the provider ID, localized name, auth kind, actions, and reactions. Use stable IDs such as `github.push` and `github.create_issue`; bump a node's `version` if its params or outputs change incompatibly.
+
+Every descriptor should accurately declare:
+
+- `params`: key, `ValueType`, whether it is required, whether it accepts templates, localized label, and enum options where applicable.
+- `outputs`: key, `ValueType`, localized label, and whether it is guaranteed on success (`always`).
+- For an action, its hook kind and poll interval when polling.
+
+These declarations drive catalogue discovery and validation, so keep them aligned with what the implementation actually accepts and returns. V1 values are scalar; flatten provider arrays or objects into scalar outputs.
+
+### 3. Implement an action or reaction
+
+An **action** detects events and implements one of these traits from `workflow/catalogue.rs`:
+
+- `PollingAction`: implement `init_cursor` and `poll`. The cursor is provider-owned JSON. Return stable event keys so the scheduler can deduplicate events. `init_cursor` should start at "now" when the trigger is enabled.
+- `WebhookAction`: implement `subscribe`, `unsubscribe`, and `parse`. Verify provider signatures before accepting webhook payloads.
+
+A **reaction** implements `Reaction::execute`. It receives resolved parameters and `ExecCtx` (credentials, shared HTTP client, and an optional idempotency key); return only declared outputs. Do not query PostgreSQL or read stored tokens in connector code.
+
+Map provider failures to `ConnectorError` deliberately: use `Transient` for retryable failures (including `Retry-After` when available), `Permanent` for rejected requests, and `AuthRevoked` when authorization is no longer valid. Never include access tokens or other secrets in returned errors.
+
+### 4. Register descriptors and implementations
+
+Each provider module should expose a `register(&mut Registry)` function. The required order is:
+
+1. Construct the service descriptor and the connector implementations from its node descriptors.
+2. Call `registry.register_service(service)`.
+3. Register each action with `registry.register_action(ActionImpl::Poll(...))` or `ActionImpl::Webhook(...)`.
+4. Register each reaction with `registry.register_reaction(...)`.
+
+The registry requires an action's implementation kind to match its declared `HookKind`, and requires the implementation's descriptor to exactly match the service descriptor. Unregistered descriptors are omitted from catalogue discovery and validation.
+
+Then call the provider's registration function in `src/main.rs` alongside `gmail::register`. Map its registration error into the startup error type, as Gmail currently does. Startup registration is the single source of truth used by `/catalogue`, workflow validation, and execution.
+
+### 5. Handle authorization and configuration
+
+For a service using OAuth, declare the provider and scopes in `AuthKind::OAuth2`. Also update the OAuth flow in `src/oauth.rs` to request and verify any new scopes; otherwise users will see the service in the catalogue but cannot obtain a connection with the permissions it needs. Keep tokens in the connection store encrypted and let the future Vault layer supply credentials through `ExecCtx`.
+
+Document any provider-specific environment variables in `.env.example` and Compose. Do not hard-code client secrets, API keys, or tokens in source. Services using a new auth mechanism may need additional approved dependencies and corresponding OAuth/configuration work.
+
+### 6. Test the connector locally
+
+Add tests inside the provider module for descriptor IDs and declared params/outputs, provider response parsing, missing or malformed fields, event-key stability, MIME/request construction, and error classification. Keep parsing and formatting logic in pure helpers where possible so tests do not need network access or real credentials. Use a mock HTTP server if request/response behavior needs to be exercised.
+
+Before considering a connector ready, verify that:
+
+- Every descriptor has a matching registered implementation.
+- Every output marked `always` is present and non-null on success.
+- Optional outputs are omitted rather than fabricated when the provider has no value.
+- Poll cursors advance safely and event keys are stable across overlapping polls.
+- Reactions use the supplied idempotency key when the provider supports idempotency.
+- Required scopes and configuration are documented and granted by OAuth.
+
+## Database Files
+
+| File | Responsibility |
+| --- | --- |
+| [`db/init.sql`](db/init.sql) | PostgreSQL first-initialization schema for the login/register user table and a demo user. Docker only runs this on a newly initialized data directory. |
+| [`db/migrations/0001_workflows.sql`](db/migrations/0001_workflows.sql) | Creates connection, workflow/version, trigger state/event, run, and run-step tables. It requires the auth-owned `users.id` to be `INTEGER`; it does not create or convert the users table. |
+| [`db/migrations/0002_oauth_states.sql`](db/migrations/0002_oauth_states.sql) | Stores hashed one-time OAuth state, owning user, encrypted PKCE verifier, and expiry. |
+| [`db/Dockerfile`](db/Dockerfile) | Builds the PostgreSQL image with initialization, maintenance scripts, cron configuration, log rotation, and PostgreSQL configuration. |
+| [`db/backup.sh`](db/backup.sh) | Creates a compressed `pg_dump` backup and removes backups older than seven days. |
+| [`db/restore_backup.sh`](db/restore_backup.sh) | Validates and restores a selected compressed SQL backup. Restoring replaces the target database contents. |
+| [`db/restore_backup.md`](db/restore_backup.md) | Documents the manual restore command and destructive effect. |
+| [`db/cleanup_logs.sh`](db/cleanup_logs.sh) | Deletes PostgreSQL log files older than six days. |
+| [`db/crontab`](db/crontab) | Schedules database backups and log cleanup at midnight in the container's local time. |
+| [`db/backup_logrotate`](db/backup_logrotate) | Logrotate policy for the backup log. |
+| [`db/entrypoint.sh`](db/entrypoint.sh) | Starts cron maintenance and then launches the PostgreSQL container command. |
+| [`db/postgresql.conf`](db/postgresql.conf) | PostgreSQL server configuration used by the database image. |
+
+## Startup and Request Flow
+
+1. `main.rs` creates a PostgreSQL pool using SQLx `PgConnectOptions` and retries while the database starts.
+2. SQLx applies `db/migrations/*.sql` before serving requests.
+3. Startup loads `SECRET_BYTES`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `CONNECTION_ENCRYPTION_KEY`.
+4. Gmail action/reaction implementations are registered in a `Registry` and supplied to the catalogue and validation API.
+5. The OAuth router and workflow API router are merged into the Axum application.
+
+OAuth connection flow:
+
+1. The signed-in browser opens `GET /oauth/google/start`.
+2. The server reads the user ID from the encrypted private cookie, creates one-time state and a PKCE verifier, and stores the hashed state and encrypted verifier in PostgreSQL.
+3. Google redirects to `GET /oauth/google/callback`.
+4. The callback consumes valid, unexpired state, exchanges the authorization code, verifies the required Gmail read/send scopes, fetches the Gmail account email, encrypts tokens, and upserts the user's Gmail connection.
+
+## Configuration
+
+The expected variables are listed in the repository's [`.env.example`](../.env.example):
+
+- `SECRET_BYTES`: 64-byte secret expected by the login branch's private cookie key.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: Google OAuth web-client credentials.
+- `GOOGLE_REDIRECT_URI`: registered callback URL, `/oauth/google/callback`; HTTPS is required except for localhost development.
+- `CONNECTION_ENCRYPTION_KEY`: base64url without padding for a random 32-byte token-encryption key.
+- PostgreSQL credentials and connection variables: configured by Compose for the database and backend.
+
+The OAuth callback URL must exactly match an authorized redirect URI in Google Cloud Console, and the Gmail API must be enabled for that Google project.
+
+## Current Integration Boundaries
+
+- The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet. OAuth start therefore depends on that branch being merged or otherwise providing the same encrypted `id` cookie.
+- The workflow validation endpoint is not yet tied to the authenticated user or `WorkflowStore`; it uses a placeholder user ID and has no connections to validate against.
+- Workflow create/update/list/detail, connection list/delete, enable/disable, run history, and hook intake routes are not implemented.
+- OAuth stores encrypted Gmail tokens, but no Vault currently decrypts/refreshes them for Gmail connector calls.
+- The in-memory executor is not driven by a scheduler or durable queue. Polling `gmail.email_received` is implemented as a connector, but no scheduled service invokes it yet.
+- Startup currently reads standard PostgreSQL environment variables through `PgConnectOptions`; verify the backend container provides matching `PGHOST`, `PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings (Compose currently declares `DATABASE_URL`).
+
+## Development Checks
+
+From the repository root, run:
+
+```sh
+rtk test cargo test --manifest-path backend/Cargo.toml
+rtk err cargo clippy --all-targets --manifest-path backend/Cargo.toml -- -D warnings
+rtk err cargo build --release --manifest-path backend/Cargo.toml
+```
