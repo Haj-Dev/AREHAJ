@@ -1,7 +1,6 @@
-import 'dart:convert';
+import '../api_client.dart';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 final RegExp emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -24,11 +23,10 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-  static const String _registerUrl = 'http://localhost:8000/api/v1/register';
-
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
+  final _serverCtrl = TextEditingController(text: ApiClient.instance.serverUrl);
 
   final _emailFocus = FocusNode();
   final _passwordFocus = FocusNode();
@@ -64,6 +62,7 @@ class _RegisterPageState extends State<RegisterPage> {
     _emailFocus.dispose();
     _passwordFocus.dispose();
     _confirmFocus.dispose();
+    _serverCtrl.dispose();
     super.dispose();
   }
 
@@ -75,26 +74,38 @@ class _RegisterPageState extends State<RegisterPage> {
       ? 'Password is required'
       : null;
 
-  String? get _confirmError => _passwordError;
+  String? get _confirmError {
+    if (!_confirmTouched) return null;
+    if (_confirmCtrl.text.isEmpty) return 'Please confirm your password';
+    if (_confirmCtrl.text != _passwordCtrl.text)
+      return 'Passwords do not match';
+    return null;
+  }
 
   bool get _canSubmit =>
+      _serverValid &&
       emailRe.hasMatch(_emailCtrl.text) &&
       _passwordCtrl.text.isNotEmpty &&
+      _confirmCtrl.text == _passwordCtrl.text &&
       _status != RegisterStatus.submitting;
 
+  bool get _serverValid {
+    final s = _serverCtrl.text.trim();
+    if (s.isEmpty) return false;
+    final u = Uri.tryParse(s.contains('://') ? s : 'http://$s');
+    return u != null && u.host.isNotEmpty;
+  }
+
+  String? get _serverError => _serverCtrl.text.isNotEmpty && !_serverValid
+      ? 'Enter a valid address (e.g. 192.168.1.20:8080)'
+      : null;
+
   Future<void> _fetchRegister() async {
-    final res = await http.post(
-      Uri.parse(_registerUrl),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'email': _emailCtrl.text,
-        'password': _passwordCtrl.text,
-      }),
-    );
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Registration failed');
-    }
-    jsonDecode(res.body);
+    ApiClient.instance.setServer(_serverCtrl.text);
+    await ApiClient.instance.register(_emailCtrl.text, _passwordCtrl.text);
+    if (!mounted) return;
+    setState(() => _status = RegisterStatus.success);
+    await Future.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
     Navigator.of(context).pushReplacementNamed('/login');
   }
@@ -103,11 +114,19 @@ class _RegisterPageState extends State<RegisterPage> {
     setState(() {
       _emailTouched = true;
       _passwordTouched = true;
+      _confirmTouched = true;
     });
-    if (!emailRe.hasMatch(_emailCtrl.text) || _passwordCtrl.text.isEmpty) {
+    if (!emailRe.hasMatch(_emailCtrl.text) ||
+        _passwordCtrl.text.isEmpty ||
+        _confirmCtrl.text != _passwordCtrl.text) {
       return;
     }
-
+    if (!_serverValid ||
+        !emailRe.hasMatch(_emailCtrl.text) ||
+        _passwordCtrl.text.isEmpty ||
+        _confirmCtrl.text != _passwordCtrl.text) {
+      return;
+    }
     setState(() {
       _status = RegisterStatus.submitting;
       _errorMessage = '';
@@ -124,15 +143,18 @@ class _RegisterPageState extends State<RegisterPage> {
       } else {
         await _fetchRegister();
       }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _status = RegisterStatus.error;
+        _errorMessage = e.message;
+      });
     } catch (err) {
       debugPrint('$err');
       if (!mounted) return;
-      final msg = err.toString().replaceFirst('Exception: ', '');
       setState(() {
         _status = RegisterStatus.error;
-        _errorMessage = msg.isNotEmpty
-            ? msg
-            : "Couldn't register you in. Check your details and try again";
+        _errorMessage = "Couldn't reach the server. Try again later.";
       });
     }
   }
@@ -174,9 +196,27 @@ class _RegisterPageState extends State<RegisterPage> {
                 if (_status == RegisterStatus.success)
                   const _Banner(
                     message:
-                        'Registration successful. Taking you to your dashboard…',
+                        'Registration successful. Redirecting to login page…',
                     isError: false,
                   ),
+
+                // Server address
+                TextField(
+                  controller: _serverCtrl,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Server address',
+                    hintText: '192.168.1.20:8080',
+                    helperText: 'IP of the computer running the backend',
+                    errorText: _serverError,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
 
                 // Email
                 TextField(
