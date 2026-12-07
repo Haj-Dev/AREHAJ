@@ -83,7 +83,6 @@ async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool
 async fn main() -> anyhow::Result<()> {
     // Connection settings come from the standard PG* environment variables.
     let db = connect_with_retry(&PgConnectOptions::new()).await?;
-    sqlx::migrate!("./db/migrations").run(&db).await?;
 
     let cookie_secret = env::var("SECRET_BYTES")?;
     anyhow::ensure!(
