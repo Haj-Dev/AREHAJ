@@ -1,4 +1,4 @@
-use axum::{extract::Query, extract::State, http::StatusCode, routing::get, Json, Router};
+use axum::{extract::Query, extract::State, http::StatusCode, Json};
 use axum_extra::extract::cookie::Key;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
@@ -6,12 +6,26 @@ use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
 use std::time::Duration;
+use utoipa::OpenApi;
+use utoipa_axum::{router::OpenApiRouter, routes};
 
 #[derive(Clone)]
 struct AppState {
     db: PgPool,
 }
 
+/// Demo endpoint: with `?name=`, stores a new user; returns the latest name.
+#[utoipa::path(
+    get,
+    path = "/api/hello",
+    tag = "demo",
+    params(("name" = Option<String>, Query, description = "Name to store before greeting")),
+    responses(
+        (status = 200, description = "Greeting for the latest user", body = Value,
+            example = json!({ "message": "Hello world, from our Rust backend 🦀" })),
+        (status = 500, description = "Database failure", body = String, content_type = "text/plain")
+    )
+)]
 async fn hello(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
@@ -86,11 +100,18 @@ async fn main() -> anyhow::Result<()> {
         backend::oauth::routes(db.clone(), cookie_key.clone(), oauth_config, token_cipher);
     let workflow_routes = backend::api::routes(Arc::new(registry), db.clone(), cookie_key);
 
-    let app = Router::new()
-        .route("/api/hello", get(hello))
-        .with_state(AppState { db })
+    let hello_routes = OpenApiRouter::new()
+        .routes(routes!(hello))
+        .with_state(AppState { db });
+
+    // Every route is registered with its OpenAPI operation; the document is
+    // assembled from the same routers that serve the requests.
+    let (app, document) = OpenApiRouter::with_openapi(backend::openapi::ApiDoc::openapi())
+        .merge(hello_routes)
         .merge(oauth_routes)
-        .merge(workflow_routes);
+        .merge(workflow_routes)
+        .split_for_parts();
+    let app = app.merge(backend::openapi::routes(document));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
     println!("listening on :8080");

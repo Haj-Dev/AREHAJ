@@ -43,8 +43,9 @@ backend/
 | File | Responsibility |
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, applies embedded SQLx migrations, loads cookie/OAuth secrets, registers Gmail connectors, mounts API routers, and serves HTTP on port `8080`. It also still contains the demo `/api/hello` endpoint. |
-| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `store`, and `workflow` modules for the binary and tests. |
-| [`src/api.rs`](src/api.rs) | Workflow-facing Axum routes: `GET /catalogue`, `POST /workflows/validate`, and authenticated `POST /workflows`. Request and response shapes are defined by serde DTOs and Axum extractors; validation and create are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
+| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `openapi`, `store`, and `workflow` modules for the binary and tests. |
+| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /openapi.json` and Swagger UI at `GET /docs`. Every router is a `utoipa_axum` `OpenApiRouter`, so each route is registered together with its `#[utoipa::path]` operation and the document is assembled from the routers that serve requests. Route tests call `assert_documented` to fail when a response's status or media type is not in the document. |
+| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes: `GET /catalogue`, `POST /workflows/validate`, and authenticated `POST /workflows`. Validation and create are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
 | [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
 | [`src/store.rs`](src/store.rs) | PostgreSQL repository for creating workflows, adding immutable versions, reading the current owner-scoped workflow, loading connection summaries, and atomically allocating node IDs. These methods are not yet exposed as authenticated workflow CRUD routes. |
 | [`src/connectors/mod.rs`](src/connectors/mod.rs) | Connector module index. |
@@ -170,6 +171,12 @@ Inspect the registered services, actions, and reactions before composing a defin
 
 ```sh
 curl --fail-with-body --silent --show-error "$API/catalogue"
+```
+
+The OpenAPI document for the mounted routes is available at:
+
+```sh
+curl --fail-with-body --silent --show-error "$API/openapi.json"
 ```
 
 `POST /workflows/validate` accepts a raw definition and checks it against the authenticated user's connections:

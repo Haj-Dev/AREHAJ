@@ -2,8 +2,7 @@ use axum::{
     extract::{FromRef, Query, State},
     http::StatusCode,
     response::{IntoResponse, Redirect, Response},
-    routing::get,
-    Json, Router,
+    Json,
 };
 use axum_extra::extract::cookie::{Key, PrivateCookieJar};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -19,6 +18,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{postgres::PgPool, Row};
 use std::env;
+use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -140,7 +140,7 @@ pub fn routes(
     cookie_key: Key,
     config: GoogleOAuthConfig,
     cipher: TokenCipher,
-) -> Router {
+) -> OpenApiRouter {
     let state = OAuthState {
         db,
         client: reqwest::Client::new(),
@@ -148,12 +148,24 @@ pub fn routes(
         config,
         cipher,
     };
-    Router::new()
-        .route("/oauth/google/start", get(start_google_oauth))
-        .route("/oauth/google/callback", get(google_oauth_callback))
+    OpenApiRouter::new()
+        .routes(routes!(start_google_oauth))
+        .routes(routes!(google_oauth_callback))
         .with_state(state)
 }
 
+/// Starts the Google authorization-code flow (PKCE) for the signed-in user.
+#[utoipa::path(
+    get,
+    path = "/oauth/google/start",
+    tag = "oauth",
+    responses(
+        (status = 307, description = "Redirect to Google's consent screen",
+            headers(("location" = String, description = "Google authorization URL"))),
+        (status = 401, description = "Not signed in", body = String, content_type = "text/plain"),
+        (status = 500, description = "State could not be stored", body = String, content_type = "text/plain")
+    )
+)]
 async fn start_google_oauth(
     State(state): State<OAuthState>,
     jar: PrivateCookieJar,
@@ -203,14 +215,18 @@ async fn start_google_oauth(
     Ok(Redirect::temporary(authorization_url.as_str()))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 struct CallbackQuery {
+    /// One-time state issued by `/oauth/google/start`.
     state: String,
+    /// Authorization code, present when the user granted access.
     code: Option<String>,
+    /// Error code, present when the user refused or Google failed.
     error: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct ConnectedAccount {
     id: Uuid,
     service_id: &'static str,
@@ -218,6 +234,20 @@ struct ConnectedAccount {
     status: &'static str,
 }
 
+/// Google redirects here; stores the user's encrypted Gmail tokens.
+#[utoipa::path(
+    get,
+    path = "/oauth/google/callback",
+    tag = "oauth",
+    params(CallbackQuery),
+    responses(
+        (status = 200, description = "Gmail connection stored", body = ConnectedAccount),
+        (status = 400, description = "Missing, invalid, expired or reused state; authorization refused; or missing code", body = String, content_type = "text/plain"),
+        (status = 403, description = "Google did not grant the required Gmail scopes", body = String, content_type = "text/plain"),
+        (status = 500, description = "Persistence or encryption failure", body = String, content_type = "text/plain"),
+        (status = 502, description = "Google request failed, or no refresh token was issued", body = String, content_type = "text/plain")
+    )
+)]
 async fn google_oauth_callback(
     State(state): State<OAuthState>,
     Query(query): Query<CallbackQuery>,
