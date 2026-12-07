@@ -1,6 +1,6 @@
 # Workflow Architecture and Data Structures
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-07
 - **Scope**: Workflow model, node types, data flow between nodes, save-time validation, execution and failure semantics, hooks, persistence model and server architecture
 
