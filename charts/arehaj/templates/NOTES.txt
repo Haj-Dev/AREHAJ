@@ -1,0 +1,17 @@
+Thank you for installing {{ .Chart.Name }}.
+
+{{- if .Values.ingress.enabled }}
+{{- with (first .Values.ingress.hosts) }}
+Web entry point: http://{{ .host }}/
+{{- end }}
+{{- else if eq .Values.web.service.type "NodePort" }}
+The web client is exposed through a NodePort Service:
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "arehaj.fullname" . }}-web
+{{- else }}
+Reach the web client with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "arehaj.fullname" . }}-web 8080:{{ .Values.web.service.port }}
+{{- end }}
+
+API replicas: {{ .Values.api.replicaCount }}
+Database: {{ if .Values.database.enabled }}bundled PostgreSQL ({{ include "arehaj.fullname" . }}-db){{ else }}external PostgreSQL at {{ include "arehaj.database.host" . }}:{{ include "arehaj.database.port" . }}{{ end }}
+Worker: {{ if .Values.worker.enabled }}enabled ({{ .Values.worker.replicaCount }} replica(s)){{ else }}disabled{{ end }}

@@ -1,0 +1,19 @@
+{{- if .Values.database.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "arehaj.fullname" . }}-db
+  labels:
+    {{- include "arehaj.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      protocol: TCP
+  selector:
+    {{- include "arehaj.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+{{- end }}
