@@ -1,0 +1,15 @@
+apiVersion: v2
+name: arehaj
+description: AREHAJ API, web client, worker, and an optional PostgreSQL database.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Haj-Dev/AREHAJ
+sources:
+  - https://github.com/Haj-Dev/AREHAJ
+keywords:
+  - arehaj
+  - area
+  - rust
+  - react
+kubeVersion: ">=1.25.0-0"
