@@ -173,7 +173,8 @@ class _RegisterPageState extends State<RegisterPage> {
                   _Banner(message: _errorMessage, isError: true),
                 if (_status == RegisterStatus.success)
                   const _Banner(
-                    message: 'Registration successful. Taking you to your dashboard…',
+                    message:
+                        'Registration successful. Taking you to your dashboard…',
                     isError: false,
                   ),
 

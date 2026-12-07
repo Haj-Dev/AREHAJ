@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef, useEffect, SubmitEvent } from "react";
+import { register } from "../lib/api";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -36,28 +37,20 @@ export default function Register({ onSubmit }: RegisterProps = {}) {
 
     const emailError = touched.email && !EMAIL_RE.test(email) ? "Enter a valid email address" : "";
     const passwordError = touched.password && password.length === 0 ? "Password is required" : "";
+    const confirmError = touched.confirmPassword && confirmPassword !== password ? "Passwords do not match" : "";
 
-    const canSubmit = EMAIL_RE.test(email) && password.length > 0 && status !== "submitting";
+    const canSubmit = EMAIL_RE.test(email) && password.length > 0 && confirmPassword === password && status !== "submitting";
 
     async function fetchRegister(): Promise<void> {
-        const res = await fetch("http://localhost:8000/api/v1/register", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ email, password }),
-        });
-        if (!res.ok) {
-            throw new Error("Registration failed");
-        }
-        await res.json();
-        window.location.href = "/login";
+        await register(email, password);
+        setStatus("success");
+        setTimeout(() => (window.location.href = "/login"), 1000);
     }
 
     async function handleSubmit(e: SubmitEvent<HTMLFormElement>): Promise<void> {
         e.preventDefault();
-        setTouched({ email: true, password: true });
-        if (!EMAIL_RE.test(email) || password.length === 0) return;
+        setTouched({ email: true, password: true, confirmPassword: true });
+        if (!EMAIL_RE.test(email) || password.length === 0 || confirmPassword !== password) return;
 
         setStatus("submitting");
         setErrorMessage("");
