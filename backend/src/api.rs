@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use std::sync::Arc;
-use utoipa::OpenApi;
 
 #[derive(Clone)]
 struct ApiState {
@@ -28,19 +27,19 @@ impl FromRef<ApiState> for Key {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ValidationResponse {
     pub errors: Vec<ValidationError>,
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CreateWorkflowRequest {
     name: String,
     definition: Value,
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Serialize)]
 struct WorkflowCreated {
     id: String,
     name: String,
@@ -49,13 +48,6 @@ struct WorkflowCreated {
     version: i32,
     definition: Value,
 }
-
-#[derive(OpenApi)]
-#[openapi(
-    paths(catalogue, validate_workflow, create_workflow),
-    components(schemas(ValidationResponse, ValidationError, ErrorCode, WorkflowCreated))
-)]
-struct ApiDocument;
 
 pub fn routes(registry: Arc<Registry>, db: PgPool, cookie_key: Key) -> Router {
     let state = ApiState {
@@ -69,15 +61,9 @@ pub fn routes(registry: Arc<Registry>, db: PgPool, cookie_key: Key) -> Router {
         .route("/catalogue", get(catalogue))
         .route("/workflows/validate", post(validate_workflow))
         .route("/workflows", post(create_workflow))
-        .route("/openapi.json", get(openapi_document))
         .with_state(state)
 }
 
-#[utoipa::path(
-    get,
-    path = "/catalogue",
-    responses((status = 200, description = "Registered services and node descriptors"))
-)]
 async fn catalogue(State(state): State<ApiState>) -> Json<Value> {
     Json(json!({
         "catalogue_version": "2026-12-07.1",
@@ -85,15 +71,6 @@ async fn catalogue(State(state): State<ApiState>) -> Json<Value> {
     }))
 }
 
-#[utoipa::path(
-    post,
-    path = "/workflows/validate",
-    request_body = Value,
-    responses(
-        (status = 200, description = "Workflow compiles", body = ValidationResponse),
-        (status = 422, description = "Workflow validation errors", body = ValidationResponse)
-    )
-)]
 async fn validate_workflow(
     State(state): State<ApiState>,
     jar: PrivateCookieJar,
@@ -158,16 +135,6 @@ async fn validate_workflow(
     (status, Json(ValidationResponse { errors }))
 }
 
-#[utoipa::path(
-    post,
-    path = "/workflows",
-    request_body = CreateWorkflowRequest,
-    responses(
-        (status = 201, description = "Workflow created", body = WorkflowCreated),
-        (status = 401, description = "User is not authenticated"),
-        (status = 422, description = "Workflow definition is invalid", body = ValidationResponse)
-    )
-)]
 async fn create_workflow(
     State(state): State<ApiState>,
     jar: PrivateCookieJar,
@@ -181,8 +148,8 @@ async fn create_workflow(
             )
         })?;
 
-    let user_exists: Result<bool, sqlx::Error> =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
+    let user_exists =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
             .bind(user_id)
             .fetch_one(&state.db)
             .await;
@@ -220,18 +187,6 @@ async fn create_workflow(
             ));
         }
     };
-    let store = crate::store::WorkflowStore::new(state.db.clone());
-    let connections = match store.connection_summaries(user_id).await {
-        Ok(connections) => connections,
-        Err(_) => {
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ValidationResponse {
-                    errors: vec![internal_validation_error()],
-                }),
-            ));
-        }
-    };
     if payload.name.trim().is_empty() {
         return Err((
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -245,6 +200,18 @@ async fn create_workflow(
         ));
     }
 
+    let store = crate::store::WorkflowStore::new(state.db.clone());
+    let connections = match store.connection_summaries(user_id).await {
+        Ok(connections) => connections,
+        Err(_) => {
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ValidationResponse {
+                    errors: vec![internal_validation_error()],
+                }),
+            ));
+        }
+    };
     if let Err(errors) = compile(
         &definition,
         user_id,
@@ -294,13 +261,6 @@ fn internal_validation_error() -> ValidationError {
         path: String::new(),
         message: "workflow could not be saved".to_owned(),
     }
-}
-
-async fn openapi_document() -> Json<Value> {
-    let document = ApiDocument::openapi()
-        .to_json()
-        .expect("OpenAPI document must serialize");
-    Json(serde_json::from_str(&document).expect("OpenAPI document must be valid JSON"))
 }
 
 #[cfg(test)]

@@ -226,7 +226,7 @@ There is no regex operator in v1. Rust's `regex` crate runs in linear time, so o
 
 ## 5. Save-time validation
 
-Create, update and the dry-run endpoint `POST /workflows/validate` (used by the builder for live feedback) all run the same validator. It returns **all** errors at once, each with a JSON Pointer so the builder can highlight the field. The HTTP status is 422, and the format is part of the OpenAPI contract.
+Create, update and the dry-run endpoint `POST /workflows/validate` (used by the builder for live feedback) all run the same validator. It returns **all** errors at once, each with a JSON Pointer so the builder can highlight the field. The HTTP status is 422; the Axum route and serde request/response types define the HTTP contract, which should be covered by route tests.
 
 ```json
 { "errors": [
@@ -425,7 +425,7 @@ Each step record moves through `pending → running → succeeded | failed | ski
           ┌──────────── web / mobile ────────────┐           providers (GitHub…)
           ▼                                      ▼                  │ webhooks
    ┌─────────────┐                                                  ▼
-   │  API role   │  axum + OpenAPI: auth, CRUD, validate, catalogue, /hooks/*
+  │  API role   │  axum: auth, CRUD, validate, catalogue, /hooks/*
    └──────┬──────┘
           │ workflows/versions, trigger_state, (webhook) events + runs
           ▼
@@ -458,7 +458,7 @@ The roles never call each other; they only share the database. Each role can the
 | `connectors` | One module per service (`gmail`, `github`, `discord`…)                                     | `catalogue`              |
 | `store`      | sqlx repositories, migrations                                                              | `domain`                 |
 | `engine`     | `Scheduler`, `Executor`, `Vault`, `RunQueue`                                               | `domain`, `catalogue`, `store` |
-| `api`        | axum routes, DTOs, OpenAPI (utoipa)                                                        | `domain`, `catalogue`, `store` |
+| `api`        | axum routes, DTOs                                                                          | `domain`, `catalogue`, `store` |
 | `server`     | Binary: configuration, wiring, role selection                                              | all                      |
 
 - The business rules (validation, templates, conditions) are unit-tested without a database or network.
