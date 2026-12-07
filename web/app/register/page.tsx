@@ -136,7 +136,7 @@ export default function Register({ onSubmit }: RegisterProps = {}) {
                         <label className="mrd-label" htmlFor="mrd-password">
                             Password
                         </label>
-                        <div className={`mrd-input-row ${passwordError ? "has-error" : ""}`}>
+                        <div className={`mrd-input-row ${confirmError ? "has-error" : ""}`}>
                             <input
                                 id="mrd-password"
                                 className="mrd-input"
@@ -179,13 +179,13 @@ export default function Register({ onSubmit }: RegisterProps = {}) {
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
                                 onBlur={() => setTouched((t) => ({ ...t, confirmPassword: true }))}
-                                aria-invalid={!!passwordError}
-                                aria-describedby={passwordError ? "mrd-confirm-password-error" : undefined}
+                                aria-invalid={!!confirmError}
+                                aria-describedby={confirmError ? "mrd-confirm-password-error" : undefined}
                             />
                         </div>
-                        {passwordError && (
+                        {confirmError && (
                             <p className="mrd-error-text" id="mrd-confirm-password-error">
-                                {passwordError}
+                                {confirmError}
                             </p>
                         )}
                     </div>
