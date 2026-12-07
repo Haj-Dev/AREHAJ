@@ -423,7 +423,7 @@ Each step record moves through `pending → running → succeeded | failed | ski
 
 ```text
           ┌──────────── web / mobile ────────────┐           providers (GitHub…)
-          ▼                                       ▼                 │ webhooks
+          ▼                                      ▼                  │ webhooks
    ┌─────────────┐                                                  ▼
    │  API role   │  axum + OpenAPI: auth, CRUD, validate, catalogue, /hooks/*
    └──────┬──────┘
