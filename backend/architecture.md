@@ -44,7 +44,7 @@ backend/
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, applies embedded SQLx migrations, loads cookie/OAuth secrets, registers Gmail connectors, mounts API routers, and serves HTTP on port `8080`. It also still contains the demo `/api/hello` endpoint. |
 | [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `store`, and `workflow` modules for the binary and tests. |
-| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes: `GET /catalogue`, `POST /workflows/validate`, and `GET /openapi.json`. The validation handler currently receives an empty connection list and placeholder owner ID, so it cannot validate an authenticated user's saved connections yet. |
+| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes: `GET /catalogue`, `POST /workflows/validate`, authenticated `POST /workflows`, and `GET /openapi.json`. Validation and create are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
 | [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
 | [`src/store.rs`](src/store.rs) | PostgreSQL repository for creating workflows, adding immutable versions, reading the current owner-scoped workflow, loading connection summaries, and atomically allocating node IDs. These methods are not yet exposed as authenticated workflow CRUD routes. |
 | [`src/connectors/mod.rs`](src/connectors/mod.rs) | Connector module index. |
@@ -158,6 +158,94 @@ OAuth connection flow:
 3. Google redirects to `GET /oauth/google/callback`.
 4. The callback consumes valid, unexpired state, exchanges the authorization code, verifies the required Gmail read/send scopes, fetches the Gmail account email, encrypts tokens, and upserts the user's Gmail connection.
 
+## Using the Workflow API with curl
+
+Set the API base URL first:
+
+```sh
+API=http://localhost:8080
+```
+
+Inspect the registered services, actions, and reactions before composing a definition:
+
+```sh
+curl --fail-with-body --silent --show-error "$API/catalogue"
+```
+
+The OpenAPI document for the mounted routes is available at:
+
+```sh
+curl --fail-with-body --silent --show-error "$API/openapi.json"
+```
+
+`POST /workflows/validate` accepts a raw definition and checks it against the authenticated user's connections:
+
+```sh
+curl --include --silent --show-error \
+    --request POST "$API/workflows/validate" \
+    --header 'Content-Type: application/json' \
+    --data-binary '{
+        "schema_version": 1,
+        "trigger": {
+            "action": "gmail.email_received",
+            "connection_id": "00000000-0000-4000-8000-000000000001",
+            "params": {}
+        },
+        "body": {
+            "steps": [
+                {
+                    "id": "node_1",
+                    "reaction": "gmail.send_email",
+                    "connection_id": "00000000-0000-4000-8000-000000000001",
+                    "params": {
+                        "to": "{{ trigger.from }}",
+                        "subject": "Re: {{ trigger.subject }}",
+                        "body": "We received your email."
+                    }
+                }
+            ]
+        }
+    }'
+```
+
+Replace the example connection ID with the UUID of the user's connected Gmail account. Validation requires the login flow's encrypted private cookie. Login/register routes are not mounted by this backend entry point yet, so this cookie must come from the corresponding auth integration; do not fabricate a plain `id` cookie.
+
+To create and persist it, send a name and a nested definition to `POST /workflows`:
+
+```sh
+curl --include --silent --show-error \
+    --cookie cookies.txt \
+    --request POST "$API/workflows" \
+    --header 'Content-Type: application/json' \
+    --data-binary '{
+        "name": "Reply to incoming email",
+        "definition": {
+            "schema_version": 1,
+            "trigger": {
+                "action": "gmail.email_received",
+                "connection_id": "00000000-0000-4000-8000-000000000001",
+                "params": {}
+            },
+            "body": {
+                "steps": [
+                    {
+                        "id": "node_1",
+                        "reaction": "gmail.send_email",
+                        "connection_id": "00000000-0000-4000-8000-000000000001",
+                        "params": {
+                            "to": "{{ trigger.from }}",
+                            "subject": "Re: {{ trigger.subject }}",
+                            "body": "We received your email."
+                        }
+                    }
+                ]
+            }
+        }
+    }'
+```
+
+Replace the connection ID and `cookies.txt` with the signed-in user's real Gmail connection and private login cookie jar. The owner ID is read from the authenticated cookie, never from the request body. The handler confirms that user exists, validates the definition against only that user's connections and scopes, then inserts the workflow and immutable version 1. Success returns HTTP `201`; malformed or invalid definitions return `422`, and missing/invalid authentication returns `401`. The database foreign key to `users(id)` provides the final ownership integrity check.
+
 ## Configuration
 
 The expected variables are listed in the repository's [`.env.example`](../.env.example):
@@ -173,8 +261,8 @@ The OAuth callback URL must exactly match an authorized redirect URI in Google C
 ## Current Integration Boundaries
 
 - The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet. OAuth start therefore depends on that branch being merged or otherwise providing the same encrypted `id` cookie.
-- The workflow validation endpoint is not yet tied to the authenticated user or `WorkflowStore`; it uses a placeholder user ID and has no connections to validate against.
-- Workflow create/update/list/detail, connection list/delete, enable/disable, run history, and hook intake routes are not implemented.
+- Workflow create and validation use the authenticated cookie user ID and the user's saved connection summaries. The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet, so clients cannot obtain the required cookie from this server until that auth integration is merged.
+- Workflow update/list/detail, connection list/delete, enable/disable, run history, and hook intake routes are not implemented.
 - OAuth stores encrypted Gmail tokens, but no Vault currently decrypts/refreshes them for Gmail connector calls.
 - The in-memory executor is not driven by a scheduler or durable queue. Polling `gmail.email_received` is implemented as a connector, but no scheduled service invokes it yet.
 - Startup currently reads standard PostgreSQL environment variables through `PgConnectOptions`; verify the backend container provides matching `PGHOST`, `PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings (Compose currently declares `DATABASE_URL`).
@@ -184,7 +272,7 @@ The OAuth callback URL must exactly match an authorized redirect URI in Google C
 From the repository root, run:
 
 ```sh
-rtk test cargo test --manifest-path backend/Cargo.toml
-rtk err cargo clippy --all-targets --manifest-path backend/Cargo.toml -- -D warnings
-rtk err cargo build --release --manifest-path backend/Cargo.toml
+cargo test --manifest-path backend/Cargo.toml
+cargo clippy --all-targets --manifest-path backend/Cargo.toml -- -D warnings
+cargo build --release --manifest-path backend/Cargo.toml
 ```

@@ -82,13 +82,15 @@ async fn main() -> anyhow::Result<()> {
 
     let mut registry = backend::workflow::Registry::default();
     backend::connectors::gmail::register(&mut registry).map_err(anyhow::Error::msg)?;
-    let oauth_routes = backend::oauth::routes(db.clone(), cookie_key, oauth_config, token_cipher);
+    let oauth_routes =
+        backend::oauth::routes(db.clone(), cookie_key.clone(), oauth_config, token_cipher);
+    let workflow_routes = backend::api::routes(Arc::new(registry), db.clone(), cookie_key);
 
     let app = Router::new()
         .route("/api/hello", get(hello))
         .with_state(AppState { db })
         .merge(oauth_routes)
-        .merge(backend::api::routes(Arc::new(registry)));
+        .merge(workflow_routes);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
     println!("listening on :8080");
