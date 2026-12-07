@@ -1,0 +1,37 @@
+# Local cluster values (kind, k3d, minikube, ...).
+#
+# Build and load the images first, for example:
+#   docker build -t arehaj/backend:local backend
+#   docker build -t arehaj/web:local web
+#   kind load docker-image arehaj/backend:local arehaj/web:local
+#
+# Then:
+#   helm install arehaj charts/arehaj -f charts/arehaj/values-local.yaml
+
+api:
+  replicaCount: 2
+  image:
+    repository: arehaj/backend
+    tag: local
+    pullPolicy: IfNotPresent
+
+worker:
+  enabled: false
+
+web:
+  replicaCount: 1
+  image:
+    repository: arehaj/web
+    tag: local
+    pullPolicy: IfNotPresent
+  service:
+    type: NodePort
+
+database:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 1Gi
+
+ingress:
+  enabled: false
