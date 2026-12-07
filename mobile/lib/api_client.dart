@@ -76,7 +76,8 @@ class ApiClient extends http.BaseClient {
       ..headers['Content-Type'] = 'application/json';
     if (body != null) req.body = jsonEncode(body);
 
-    final res = await http.Response.fromStream(await send(req))
+    final res = await send(req)
+        .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 8));
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(

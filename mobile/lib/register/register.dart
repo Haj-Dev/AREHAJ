@@ -130,6 +130,12 @@ class _RegisterPageState extends State<RegisterPage> {
     setState(() {
       _status = RegisterStatus.submitting;
       _errorMessage = '';
+      if (!_serverValid ||
+          !emailRe.hasMatch(_emailCtrl.text) ||
+          _passwordCtrl.text.isEmpty ||
+          _confirmCtrl.text != _passwordCtrl.text) {
+        return;
+      }
     });
 
     try {
