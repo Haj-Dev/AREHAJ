@@ -6,7 +6,7 @@ When contributing to this repository, please ensure you follow the [GitHub proje
 
 1. **Create a branch** with a descriptive name following the pattern `domain/kebab-case-name`.
 2. **Implement your changes** and ensure all CI checks pass locally.
-3. **Create a pull request** with a descriptive title following the pattern `action(domain): title` and detailed description, optionally linking it to an issue using [`[relates To]`](https://docs.github.com/en/issues/planning-and-tracking/creating-issues-and-pull-requests/cross-referencing-pull-requests-in-another-issue). Your PR must target `dev`.
+3. **Create a pull request** with a descriptive title following the pattern `action(domain): title` and detailed description, optionally linking it to an issue using `[relates To]`. Your PR must not target `main`.
 4. Mark your PR as **"Draft"** if the work is in progress.
 5. Once ready for review, change the status to **"Open"**.
 6. A PR will be manually merged by an administrator when:
