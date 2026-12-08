@@ -3,8 +3,6 @@
 - **Status**: Accepted as consideration
 - **Date**: 2026-11-25
 
-> "A slow partner must not hold the whole product hostage or lose work."
-
 ## Added Features
 
 - Workflow runs are accepted by the API and executed by a worker separate from the API server.

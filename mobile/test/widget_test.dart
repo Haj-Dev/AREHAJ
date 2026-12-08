@@ -1,53 +1,35 @@
-import 'dart:convert';
-
 import 'package:app/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
 void main() {
-  testWidgets('shows the message returned by the backend', (tester) async {
-    final client = MockClient((request) async {
-      expect(request.url.path, '/api/hello');
-      expect(request.url.host, 'example.test');
-      expect(request.url.queryParameters['name'], 'Ada');
-      return http.Response(jsonEncode({'message': 'Hello, Ada!'}), 200);
-    });
+  testWidgets('application opens on the login page', (tester) async {
+    await tester.pumpWidget(const MyApp());
 
-    await tester.pumpWidget(MaterialApp(home: HomePage(client: client)));
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byKey(const Key('login-server-field')), findsOneWidget);
+    expect(find.byKey(const Key('login-email-field')), findsOneWidget);
+    expect(find.byKey(const Key('login-password-field')), findsOneWidget);
+  });
+
+  testWidgets('login page reports an invalid server address', (tester) async {
+    await tester.pumpWidget(const MyApp());
 
     await tester.enterText(
-      find.byKey(const Key('apiUrlField')),
-      'http://example.test:9000',
+      find.byKey(const Key('login-server-field')),
+      'http://',
     );
-    await tester.enterText(find.byKey(const Key('nameField')), 'Ada');
-    await tester.tap(find.text('Say hello'));
-    await tester.pumpAndSettle();
+    await tester.pump();
 
-    expect(find.text('Hello, Ada!'), findsOneWidget);
+    expect(find.textContaining('valid address'), findsOneWidget);
   });
 
-  testWidgets('shows an error when the request fails', (tester) async {
-    final client = MockClient((request) async => http.Response('boom', 500));
+  testWidgets('login page can open registration', (tester) async {
+    await tester.pumpWidget(const MyApp());
 
-    await tester.pumpWidget(MaterialApp(home: HomePage(client: client)));
-
-    await tester.tap(find.text('Say hello'));
+    await tester.tap(find.text("Don't have an account? Create one"));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Error:'), findsOneWidget);
-  });
-
-  testWidgets('rejects an invalid API URL', (tester) async {
-    final client = MockClient((request) async => http.Response('', 200));
-
-    await tester.pumpWidget(MaterialApp(home: HomePage(client: client)));
-
-    await tester.enterText(find.byKey(const Key('apiUrlField')), 'not a url');
-    await tester.tap(find.text('Say hello'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('valid API URL'), findsOneWidget);
+    expect(find.text('Register'), findsNWidgets(2));
   });
 }

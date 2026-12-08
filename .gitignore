@@ -6,3 +6,4 @@ android/
 out/*
 !out/.gitkeep
 .env
+*.txt
