@@ -506,19 +506,19 @@ mod tests {
         assert!(GoogleOAuthConfig::new(
             "client".to_owned(),
             "secret".to_owned(),
-            "https://example.com/oauth/google/callback".to_owned(),
+            "https://example.com/api/v1/oauth/google/callback".to_owned(),
         )
         .is_ok());
         assert!(GoogleOAuthConfig::new(
             "client".to_owned(),
             "secret".to_owned(),
-            "http://localhost:8080/oauth/google/callback".to_owned(),
+            "http://localhost:8080/api/v1/oauth/google/callback".to_owned(),
         )
         .is_ok());
         assert!(GoogleOAuthConfig::new(
             "client".to_owned(),
             "secret".to_owned(),
-            "http://example.com/oauth/google/callback".to_owned(),
+            "http://example.com/api/v1/oauth/google/callback".to_owned(),
         )
         .is_err());
         assert!(GoogleOAuthConfig::new(
@@ -593,7 +593,7 @@ mod tests {
         let config = GoogleOAuthConfig::new(
             "client id".to_owned(),
             "secret".to_owned(),
-            "https://example.com/oauth/google/callback".to_owned(),
+            "https://example.com/api/v1/oauth/google/callback".to_owned(),
         )
         .unwrap();
         let url = build_authorization_url(&config, "0123456789abcdef0123456789abcdef", "challenge")
@@ -613,7 +613,7 @@ mod tests {
         );
         assert_eq!(
             query.get("redirect_uri").map(String::as_str),
-            Some("https://example.com/oauth/google/callback")
+            Some("https://example.com/api/v1/oauth/google/callback")
         );
         assert_eq!(
             query.get("state").map(String::as_str),

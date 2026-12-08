@@ -41,10 +41,10 @@ backend/
 
 | File | Responsibility |
 | --- | --- |
-| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, applies embedded SQLx migrations, loads cookie/OAuth secrets, registers Gmail connectors, mounts API routers, and serves HTTP on port `8080`. It also still contains the demo `/api/hello` endpoint. |
+| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, applies embedded SQLx migrations, loads cookie/OAuth secrets, registers Gmail connectors, mounts API routers, and serves HTTP on port `8080`. It also still contains the demo `GET /api/v1/hello` endpoint. Every route is served under `/api/v1` (`openapi::API_PREFIX`), the OpenAPI document included. |
 | [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `openapi`, `store`, and `workflow` modules for the binary and tests. |
-| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /openapi.json` and Swagger UI at `GET /docs`. Every router is a `utoipa_axum` `OpenApiRouter`, so each route is registered together with its `#[utoipa::path]` operation and the document is assembled from the routers that serve requests. Route tests call `assert_documented` to fail when a response's status or media type is not in the document. |
-| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes: `GET /catalogue`, `POST /workflows/validate`, and authenticated `POST /workflows`. Validation and create are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
+| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /api/v1/openapi.json` and Swagger UI at `GET /api/v1/docs`. Every router is a `utoipa_axum` `OpenApiRouter`, so each route is registered together with its `#[utoipa::path]` operation and the document is assembled from the routers that serve requests. Route tests call `assert_documented` to fail when a response's status or media type is not in the document. |
+| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes under `/api/v1`: `GET /catalogue`, `GET /connections`, `POST /workflows/validate`, and the workflow routes `GET`/`POST /workflows` and `GET`/`PUT`/`PATCH`/`DELETE /workflows/{id}`. They are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
 | [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
 | [`src/store.rs`](src/store.rs) | PostgreSQL repository for creating workflows, adding immutable versions, reading the current owner-scoped workflow, loading connection summaries, and atomically allocating node IDs. These methods are not yet exposed as authenticated workflow CRUD routes. |
 | [`src/connectors/mod.rs`](src/connectors/mod.rs) | Connector module index. |
@@ -151,9 +151,9 @@ Before considering a connector ready, verify that:
 
 OAuth connection flow:
 
-1. The signed-in browser opens `GET /oauth/google/start`.
+1. The signed-in browser opens `GET /api/v1/oauth/google/start`.
 2. The server reads the user ID from the encrypted private cookie, creates one-time state and a PKCE verifier, and stores the hashed state and encrypted verifier in PostgreSQL.
-3. Google redirects to `GET /oauth/google/callback`.
+3. Google redirects to `GET /api/v1/oauth/google/callback`.
 4. The callback consumes valid, unexpired state, exchanges the authorization code, verifies the required Gmail read/send scopes, fetches the Gmail account email, encrypts tokens, and upserts the user's Gmail connection.
 
 ## Using the Workflow API with curl
@@ -161,7 +161,7 @@ OAuth connection flow:
 Set the API base URL first:
 
 ```sh
-API=http://localhost:8080
+API=http://localhost:8080/api/v1
 ```
 
 Inspect the registered services, actions, and reactions before composing a definition:
@@ -250,7 +250,7 @@ The expected variables are listed in the repository's [`.env.example`](../.env.e
 
 - `SECRET_BYTES`: 64-byte secret expected by the login branch's private cookie key.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: Google OAuth web-client credentials.
-- `GOOGLE_REDIRECT_URI`: registered callback URL, `/oauth/google/callback`; HTTPS is required except for localhost development.
+- `GOOGLE_REDIRECT_URI`: registered callback URL, `/api/v1/oauth/google/callback`; HTTPS is required except for localhost development.
 - `CONNECTION_ENCRYPTION_KEY`: base64url without padding for a random 32-byte token-encryption key.
 - PostgreSQL credentials and connection variables: configured by Compose for the database and backend.
 

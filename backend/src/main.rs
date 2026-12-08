@@ -20,7 +20,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 /// Demo endpoint: stores a new user named `?name=` and greets the latest one.
 #[utoipa::path(
     get,
-    path = "/api/hello",
+    path = "/hello",
     tag = "demo",
     params(("name" = String, Query, description = "Name to store before greeting")),
     responses(
@@ -115,14 +115,22 @@ async fn main() -> anyhow::Result<()> {
             key: cookie_key,
         });
 
-    // Every route is registered with its OpenAPI operation; the document is
-    // assembled from the same routers that serve the requests.
-    let (app, document) = OpenApiRouter::with_openapi(backend::openapi::ApiDoc::openapi())
+    let api_routes = OpenApiRouter::new()
         .merge(app_routes)
         .merge(oauth_routes)
-        .merge(workflow_routes)
+        .merge(workflow_routes);
+
+    // Every route is registered with its OpenAPI operation, and every route,
+    // the OpenAPI document included, is served under `API_PREFIX`. The
+    // document is assembled from the same routers that serve the requests,
+    // so its paths carry the prefix too.
+    let (app, document) = OpenApiRouter::with_openapi(backend::openapi::ApiDoc::openapi())
+        .nest(backend::openapi::API_PREFIX, api_routes)
         .split_for_parts();
-    let app = app.merge(backend::openapi::routes(document));
+    let app = app.nest(
+        backend::openapi::API_PREFIX,
+        backend::openapi::routes(document),
+    );
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
     println!("listening on :8080");

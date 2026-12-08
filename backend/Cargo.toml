@@ -24,6 +24,6 @@ sqlx = { version = "0.9.1", default-features = false, features = [
     "uuid",
 ] }
 tokio = { version = "1.54.1", features = ["full"] }
-utoipa = { version = "5", features = ["axum_extras", "uuid"] }
+utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-axum = "0.2"
 uuid = { version = "1", features = ["serde", "v4"] }

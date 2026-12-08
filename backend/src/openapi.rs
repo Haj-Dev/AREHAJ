@@ -10,6 +10,11 @@
 use axum::{response::Html, routing::get, Json, Router};
 use utoipa::OpenApi;
 
+/// Every route, the OpenAPI document and Swagger UI included, is served
+/// under this prefix. The web client (proxied by nginx or Vite on `/api`) and
+/// the mobile client both call it.
+pub const API_PREFIX: &str = "/api/v1";
+
 #[derive(OpenApi)]
 #[openapi(info(
     title = "AREHAJ API",
@@ -29,13 +34,14 @@ const SWAGGER_UI: &str = r##"<!DOCTYPE html>
   <div id="swagger-ui"></div>
   <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
   <script>
-    window.ui = SwaggerUIBundle({ url: "/openapi.json", dom_id: "#swagger-ui" });
+    window.ui = SwaggerUIBundle({ url: "/api/v1/openapi.json", dom_id: "#swagger-ui" });
   </script>
 </body>
 </html>
 "##;
 
-/// Serves `GET /openapi.json` (the document) and `GET /docs` (Swagger UI).
+/// Serves `GET /openapi.json` (the document) and `GET /docs` (Swagger UI);
+/// mounted under [`API_PREFIX`].
 pub fn routes(document: utoipa::openapi::OpenApi) -> Router {
     Router::new()
         .route("/openapi.json", get(move || async move { Json(document) }))

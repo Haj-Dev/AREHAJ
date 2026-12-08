@@ -38,7 +38,7 @@ impl axum::extract::FromRef<AppState> for Key {
 /// Creates an account with an Argon2-hashed password.
 #[utoipa::path(
     post,
-    path = "/api/v1/user/register",
+    path = "/user/register",
     tag = "user",
     request_body = RegisterData,
     responses(
@@ -83,7 +83,7 @@ pub async fn register(
 /// Checks the credentials and sets the private `id` login cookie.
 #[utoipa::path(
     post,
-    path = "/api/v1/user/login",
+    path = "/user/login",
     tag = "user",
     request_body = RegisterData,
     responses(
@@ -147,7 +147,7 @@ pub async fn login(
 /// Removes the login cookie.
 #[utoipa::path(
     post,
-    path = "/api/v1/user/logout",
+    path = "/user/logout",
     tag = "user",
     responses((status = 200, description = "Logged out; the response clears the `id` cookie"))
 )]
@@ -160,7 +160,7 @@ pub async fn logout(State(_state): State<AppState>, jar: PrivateCookieJar) -> Pr
 /// Deletes the logged-in user's account and clears the login cookie.
 #[utoipa::path(
     delete,
-    path = "/api/v1/user/delete_me",
+    path = "/user/delete_me",
     tag = "user",
     responses(
         (status = 200, description = "Account deleted; the response clears the `id` cookie"),
