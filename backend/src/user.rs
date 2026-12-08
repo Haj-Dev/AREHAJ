@@ -3,10 +3,18 @@ use argon2::{
     password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
     Argon2,
 };
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    Json,
+};
 use axum_extra::extract::cookie::{Cookie, Key, PrivateCookieJar, SameSite};
+use rand::distr::{Alphanumeric, SampleString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{
+    json,
+    Value::{self},
+};
 use sqlx::{postgres::PgRow, Row};
 
 #[derive(Deserialize)]
@@ -35,6 +43,51 @@ impl axum::extract::FromRef<AppState> for Key {
     }
 }
 
+use anyhow::{Context, Result};
+use lettre::{
+    message::Mailbox, transport::smtp::authentication::Credentials, AsyncSmtpTransport,
+    AsyncTransport, Message, Tokio1Executor,
+};
+use std::{collections::HashMap, env};
+
+pub async fn send_verification_email(to: &str, verification_url: &str) -> Result<()> {
+    let host = env::var("SMTP_HOST").unwrap_or_else(|_| "smtp.gmail.com".to_owned());
+    let port = env::var("SMTP_PORT")
+        .unwrap_or_else(|_| "587".to_owned())
+        .parse::<u16>()
+        .context("SMTP_PORT must be a valid port number")?;
+    let username = env::var("SMTP_USERNAME").context("SMTP_USERNAME is missing")?;
+    let password = env::var("SMTP_PASSWORD").context("SMTP_PASSWORD is missing")?;
+    let from: Mailbox = env::var("MAIL_FROM")
+        .context("MAIL_FROM is missing")?
+        .parse()
+        .context("MAIL_FROM must be a valid email address")?;
+    let to: Mailbox = to
+        .parse()
+        .context("recipient must be a valid email address")?;
+
+    let email = Message::builder()
+        .from(from)
+        .to(to)
+        .subject("Verify your AREHAJ email")
+        .body(format!(
+            "Please verify your email address by opening this link:\n\n{verification_url}\n"
+        ))?;
+
+    let mailer = AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)
+        .context("could not configure SMTP relay")?
+        .port(port)
+        .credentials(Credentials::new(username, password))
+        .build();
+
+    mailer
+        .send(email)
+        .await
+        .context("could not send verification email")?;
+
+    Ok(())
+}
+
 pub async fn register(
     State(state): State<AppState>,
     Json(data): Json<RegisterData>,
@@ -47,19 +100,83 @@ pub async fn register(
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     };
 
-    match sqlx::query("INSERT INTO users (email, password) VALUES ($1, $2)")
-        .bind(email)
+    let string = Alphanumeric.sample_string(&mut rand::rng(), 255);
+
+    match sqlx::query("INSERT INTO users (email, password, verify_hash) VALUES ($1, $2, $3)")
+        .bind(&email)
         .bind(hash)
+        .bind(&string)
         .execute(&state.db)
         .await
     {
-        Ok(_) => Ok(Json(json!({ "message": "Registered successfully!" }))),
+        Ok(_) => {}
         Err(e)
             if let Some(error) = e.as_database_error()
                 && error.is_unique_violation() =>
         {
-            Err((StatusCode::CONFLICT, "email already exists!".to_string()))
+            return Err((StatusCode::CONFLICT, "email already exists!".to_string()))
         }
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    }
+
+    send_verification_email(
+        &email,
+        &format!(
+            "{}/api/v1/user/verify?email={}&token={}",
+            env::var("PUBLIC_APP_URL").unwrap_or_else(|_| "http://localhost:8000".to_string()),
+            email,
+            string
+        ),
+    )
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
+    Ok(Json(json!({ "message": "Registered successfully!" })))
+}
+
+pub async fn verify_email(
+    State(state): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    let email = q.get("email").map(|n| n.trim()).filter(|n| !n.is_empty());
+
+    if email.is_none() {
+        return Err((StatusCode::BAD_REQUEST, "email is required!".to_string()));
+    }
+
+    let token = q.get("token").map(|n| n.trim()).filter(|n| !n.is_empty());
+
+    if token.is_none() {
+        return Err((StatusCode::BAD_REQUEST, "token is required!".to_string()));
+    }
+
+    let email = email.unwrap();
+    let token = token.unwrap();
+
+    let row: PgRow = match sqlx::query("SELECT verify_hash FROM users WHERE email = $1")
+        .bind(email)
+        .fetch_optional(&state.db)
+        .await
+    {
+        Ok(Some(row)) => row,
+        Ok(None) => return Err((StatusCode::NOT_FOUND, "email not found!".to_string())),
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    };
+
+    let verify_hash: String = match row.try_get("verify_hash") {
+        Ok(verify_hash) => verify_hash,
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    };
+
+    if verify_hash != token {
+        return Err((StatusCode::UNAUTHORIZED, "invalid token!".to_string()));
+    }
+
+    match sqlx::query("UPDATE users SET verified = true WHERE email = $1")
+        .bind(email)
+        .execute(&state.db)
+        .await
+    {
+        Ok(_) => Ok(Json(json!({ "message": "Email verified successfully!" }))),
         Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     }
 }
@@ -72,7 +189,7 @@ pub async fn login(
     let email: String = data.email;
     let password: String = data.password;
 
-    let row: PgRow = match sqlx::query("SELECT id, password FROM users WHERE email = $1")
+    let row: PgRow = match sqlx::query("SELECT id, password, verified FROM users WHERE email = $1")
         .bind(&email)
         .fetch_optional(&state.db)
         .await
@@ -86,6 +203,18 @@ pub async fn login(
         }
         Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     };
+
+    let verified: bool = match row.try_get("verified") {
+        Ok(verified) => verified,
+        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+    };
+
+    if !verified {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "email not found or wrong password!".to_string(),
+        ));
+    }
 
     let hash: String = match row.try_get("password") {
         Ok(hash) => hash,

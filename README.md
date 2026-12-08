@@ -84,14 +84,30 @@ From the repository root, create your local environment file:
 cp .env.example .env
 ```
 
-Set values for all four variables in `.env`:
+Set the required values in `.env`. The optional image tags can be left blank
+to use the defaults shown below.
 
 | Variable | Purpose |
 | --- | --- |
-| `POSTGRES_USER` | PostgreSQL user name |
-| `POSTGRES_PASSWORD` | PostgreSQL password |
-| `POSTGRES_DB` | PostgreSQL database name |
-| `SECRET_BYTES` | Secret key used to sign and encrypt cookies |
+| `POSTGRES_USER` | Database user name; choose a name, for example `arehaj` |
+| `POSTGRES_PASSWORD` | Database password; choose a strong, unique password |
+| `POSTGRES_DB` | Database name; choose a name, for example `arehaj` |
+| `SECRET_BYTES` | Random key used to sign and encrypt cookies; generate it as shown below |
+| `POSTGRES_TAG` | Optional PostgreSQL image tag; blank uses `19-alpine` |
+| `RELEASE_TAG` | Optional AREHAJ image tag; blank uses `latest` |
+| `SMTP_HOST` | Gmail SMTP server; use `smtp.gmail.com` |
+| `SMTP_PORT` | Gmail SMTP port; use `587` for STARTTLS |
+| `SMTP_USERNAME` | Your full Gmail address, such as `name@gmail.com` |
+| `SMTP_PASSWORD` | A Google App Password; see instructions below |
+| `MAIL_FROM` | Sender address, normally the same Gmail address; for example `AREHAJ <name@gmail.com>` |
+| `PUBLIC_APP_URL` | Base URL used in verification links; local default is `http://localhost:8000` |
+
+For Gmail, enable 2-Step Verification on your Google Account, then create an
+[App Password](https://myaccount.google.com/apppasswords). Put the generated
+App Password in `SMTP_PASSWORD`, not your regular Google password. App
+Passwords may not be available for some accounts, including accounts managed
+by an organization that disables them. Set `MAIL_FROM` to the same Gmail
+address as `SMTP_USERNAME`.
 
 Generate a suitable secret with:
 
@@ -99,8 +115,9 @@ Generate a suitable secret with:
 openssl rand -hex 64
 ```
 
-Paste the generated value as `SECRET_BYTES` in `.env`. Keep `.env` private; it
-is for local use and should not be committed.
+Paste the generated value as `SECRET_BYTES` in `.env`. For a deployed site,
+change `PUBLIC_APP_URL` to the public HTTPS URL where users open the app. Keep
+`.env` private; it is for local use and should not be committed.
 
 ### Start
 
