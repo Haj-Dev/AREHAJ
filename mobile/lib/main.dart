@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'login/login.dart';
 import 'register/register.dart';
 
 void main() => runApp(const MyApp());
@@ -10,10 +11,10 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      initialRoute: '/register',
+      initialRoute: '/login',
       routes: {
         '/register': (_) => const RegisterPage(),
-        '/login': (_) => const Scaffold(body: Center(child: Text('Login'))),
+        '/login': (_) => const LoginPage(),
       },
     );
   }

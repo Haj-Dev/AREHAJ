@@ -118,24 +118,13 @@ class _RegisterPageState extends State<RegisterPage> {
     });
     if (!emailRe.hasMatch(_emailCtrl.text) ||
         _passwordCtrl.text.isEmpty ||
-        _confirmCtrl.text != _passwordCtrl.text) {
-      return;
-    }
-    if (!_serverValid ||
-        !emailRe.hasMatch(_emailCtrl.text) ||
-        _passwordCtrl.text.isEmpty ||
-        _confirmCtrl.text != _passwordCtrl.text) {
+        _confirmCtrl.text != _passwordCtrl.text ||
+        !_serverValid) {
       return;
     }
     setState(() {
       _status = RegisterStatus.submitting;
       _errorMessage = '';
-      if (!_serverValid ||
-          !emailRe.hasMatch(_emailCtrl.text) ||
-          _passwordCtrl.text.isEmpty ||
-          _confirmCtrl.text != _passwordCtrl.text) {
-        return;
-      }
     });
 
     try {
