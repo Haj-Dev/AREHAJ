@@ -7,6 +7,6 @@ export default defineConfig({
   server: { proxy: { "/api": "http://localhost:8080" } },
   test: {
     environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
+    setupFiles: ["./app/test/setup.ts"],
   },
 });

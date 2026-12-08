@@ -1,0 +1,106 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  final int status;
+  final String message;
+  ApiException(this.status, this.message);
+
+  @override
+  String toString() => message;
+}
+
+class ApiClient extends http.BaseClient {
+  ApiClient._();
+  static final ApiClient instance = ApiClient._();
+
+  static const String _override = String.fromEnvironment('API_URL');
+
+  static String get _defaultServer {
+    if (_override.isNotEmpty) return _override;
+    final host = (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        ? '10.0.2.2'
+        : 'localhost';
+    return 'http://$host:8080';
+  }
+
+  String? _serverUrl;
+
+  String get serverUrl => _serverUrl ?? _defaultServer;
+
+  void setServer(String input) {
+    var s = input.trim();
+    if (s.isEmpty) {
+      _serverUrl = null;
+      return;
+    }
+    if (!s.startsWith('http://') && !s.startsWith('https://')) {
+      s = 'http://$s';
+    }
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    _serverUrl = s;
+  }
+
+  String get baseUrl => '$serverUrl/api/v1/user';
+
+  final http.Client _inner = http.Client();
+  String? _cookie;
+
+  bool get isLoggedIn => _cookie != null;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (_cookie != null) request.headers['cookie'] = _cookie!;
+    final res = await _inner.send(request);
+
+    final setCookie = res.headers['set-cookie'];
+    if (setCookie != null) {
+      final pair = setCookie.split(';').first;
+      final value = pair.substring(pair.indexOf('=') + 1);
+      final removed = value.isEmpty || setCookie.contains('Max-Age=0');
+      _cookie = removed ? null : pair;
+    }
+    return res;
+  }
+
+  Future<http.Response> _call(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final req = http.Request(method, Uri.parse('$baseUrl$path'))
+      ..headers['Content-Type'] = 'application/json';
+    if (body != null) req.body = jsonEncode(body);
+
+    final res = await send(req)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(
+        res.statusCode,
+        res.body.isNotEmpty ? res.body : 'Error ${res.statusCode}',
+      );
+    }
+    return res;
+  }
+
+  Future<void> register(String email, String password) =>
+      _call('POST', '/register', {'email': email, 'password': password});
+
+  Future<void> login(String email, String password) =>
+      _call('POST', '/login', {'email': email, 'password': password});
+
+  Future<void> logout() async {
+    await _call('POST', '/logout');
+    _cookie = null;
+  }
+
+  Future<void> deleteMe() async {
+    await _call('DELETE', '/delete_me');
+    _cookie = null;
+  }
+}
