@@ -17,6 +17,16 @@ variables:
     AWS_SECRET_ACCESS_KEY:
       from_secret: sccache_secret_key
     RUSTC_WRAPPER: sccache
+  - &wait_for_sccache |
+    sccache_ok=
+    for i in $$(seq 15); do
+      if curl -sf -o /dev/null --max-time 2 "$$SCCACHE_ENDPOINT/health/ready"; then sccache_ok=1; break; fi
+      sleep 1
+    done
+    if [ -z "$$sccache_ok" ]; then
+      echo "sccache unreachable, building without cache"
+      unset RUSTC_WRAPPER
+    fi
 
 steps:
   - name: clippy
@@ -24,6 +34,7 @@ steps:
     environment: *sccache_env
     commands:
       - cd backend
+      - *wait_for_sccache
       - rustup component add clippy
       - cargo clippy -j2 --workspace --all-targets -- -D warnings
 
@@ -32,6 +43,7 @@ steps:
     environment: *sccache_env
     commands:
       - cd backend
+      - *wait_for_sccache
       - cargo test -j2 --workspace
 
   - name: check
@@ -39,4 +51,5 @@ steps:
     environment: *sccache_env
     commands:
       - cd backend
+      - *wait_for_sccache
       - cargo check -j2 --workspace --release
