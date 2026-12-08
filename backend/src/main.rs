@@ -1,56 +1,16 @@
 mod metadata;
 mod user;
 
-use crate::user::{delete_me, login, logout, register};
+use crate::user::{delete_me, login, logout, register, verify_email};
 use axum::{
-    extract::{Query, State},
-    http::StatusCode,
     routing::{delete, get, post},
-    Json, Router,
+    Router,
 };
 use axum_extra::extract::cookie::Key;
 use metadata::AppState;
-use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use std::collections::HashMap;
 use std::env;
 use std::time::Duration;
-
-async fn hello(
-    State(state): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Result<Json<Value>, (StatusCode, String)> {
-    // A query with `?name=...` inserts a new user; without it we just read the latest.
-    if let Some(name) = q.get("name").map(|n| n.trim()).filter(|n| !n.is_empty()) {
-        sqlx::query("INSERT INTO users (name) VALUES ($1)")
-            .bind(name)
-            .execute(&state.db)
-            .await
-            .map_err(internal_error)?;
-    } else {
-        return Err((StatusCode::BAD_REQUEST, "name is required".to_string()));
-    }
-
-    let name: String =
-        sqlx::query_scalar("SELECT name FROM users ORDER BY created_at DESC, id DESC LIMIT 1")
-            .fetch_one(&state.db)
-            .await
-            .map_err(internal_error)?;
-
-    println!("user name: {name}");
-
-    Ok(Json(
-        json!({ "message": format!("Hello {name}, from our Rust backend 🦀") }),
-    ))
-}
-
-fn internal_error(err: sqlx::Error) -> (StatusCode, String) {
-    eprintln!("database error: {err}");
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "database error".to_owned(),
-    )
-}
 
 async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool> {
     let mut retries = 0;
@@ -86,11 +46,11 @@ async fn main() -> anyhow::Result<()> {
     let key: Key = Key::from(bytes.as_bytes());
 
     let app = Router::new()
-        .route("/api/hello", get(hello))
         .route("/api/v1/user/register", post(register))
         .route("/api/v1/user/login", post(login))
         .route("/api/v1/user/logout", post(logout))
         .route("/api/v1/user/delete_me", delete(delete_me))
+        .route("/api/v1/user/verify", get(verify_email))
         .with_state(AppState { db, key });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;

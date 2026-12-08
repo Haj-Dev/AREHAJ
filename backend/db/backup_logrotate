@@ -7,3 +7,13 @@
     notifempty
     create 0644 postgres postgres
 }
+
+/var/log/unverified-users-cleanup.log {
+    daily
+    rotate 7
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0644 postgres postgres
+}
