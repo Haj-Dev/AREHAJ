@@ -5,7 +5,6 @@ cd mobile
 
 dart format .
 
-flutter pub get --enforce-lockfile
-flutter analyze
-flutter test
-flutter build apk --debug
+fvm flutter pub get --enforce-lockfile
+fvm flutter analyze
+fvm flutter test

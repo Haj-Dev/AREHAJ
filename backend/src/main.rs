@@ -1,5 +1,13 @@
-use axum::{extract::Query, extract::State, http::StatusCode, Json};
+mod metadata;
+mod user;
+
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    Json,
+};
 use axum_extra::extract::cookie::Key;
+use metadata::AppState;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use std::collections::HashMap;
@@ -9,20 +17,16 @@ use std::time::Duration;
 use utoipa::OpenApi;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-#[derive(Clone)]
-struct AppState {
-    db: PgPool,
-}
-
-/// Demo endpoint: with `?name=`, stores a new user; returns the latest name.
+/// Demo endpoint: stores a new user named `?name=` and greets the latest one.
 #[utoipa::path(
     get,
     path = "/api/hello",
     tag = "demo",
-    params(("name" = Option<String>, Query, description = "Name to store before greeting")),
+    params(("name" = String, Query, description = "Name to store before greeting")),
     responses(
         (status = 200, description = "Greeting for the latest user", body = Value,
             example = json!({ "message": "Hello world, from our Rust backend 🦀" })),
+        (status = 400, description = "`name` is missing or empty", body = String, content_type = "text/plain"),
         (status = 500, description = "Database failure", body = String, content_type = "text/plain")
     )
 )]
@@ -37,6 +41,8 @@ async fn hello(
             .execute(&state.db)
             .await
             .map_err(internal_error)?;
+    } else {
+        return Err((StatusCode::BAD_REQUEST, "name is required".to_string()));
     }
 
     let name: String =
@@ -83,7 +89,6 @@ async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool
 async fn main() -> anyhow::Result<()> {
     // Connection settings come from the standard PG* environment variables.
     let db = connect_with_retry(&PgConnectOptions::new()).await?;
-
     let cookie_secret = env::var("SECRET_BYTES")?;
     anyhow::ensure!(
         cookie_secret.len() == 64,
@@ -97,16 +102,23 @@ async fn main() -> anyhow::Result<()> {
     backend::connectors::gmail::register(&mut registry).map_err(anyhow::Error::msg)?;
     let oauth_routes =
         backend::oauth::routes(db.clone(), cookie_key.clone(), oauth_config, token_cipher);
-    let workflow_routes = backend::api::routes(Arc::new(registry), db.clone(), cookie_key);
+    let workflow_routes = backend::api::routes(Arc::new(registry), db.clone(), cookie_key.clone());
 
-    let hello_routes = OpenApiRouter::new()
+    let app_routes = OpenApiRouter::new()
         .routes(routes!(hello))
-        .with_state(AppState { db });
+        .routes(routes!(user::register))
+        .routes(routes!(user::login))
+        .routes(routes!(user::logout))
+        .routes(routes!(user::delete_me))
+        .with_state(AppState {
+            db,
+            key: cookie_key,
+        });
 
     // Every route is registered with its OpenAPI operation; the document is
     // assembled from the same routers that serve the requests.
     let (app, document) = OpenApiRouter::with_openapi(backend::openapi::ApiDoc::openapi())
-        .merge(hello_routes)
+        .merge(app_routes)
         .merge(oauth_routes)
         .merge(workflow_routes)
         .split_for_parts();
