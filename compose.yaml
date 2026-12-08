@@ -1,11 +1,16 @@
 # Works with `docker compose` and `podman compose`.
-#   Web + API:  docker compose up --build        -> http://localhost:8000
-#   Android:    docker compose run --rm --build android   -> ./out/app-release.apk
+#   Default (pull published images): docker compose up       -> http://localhost:8000
+#   Local images:                    docker compose up --build
+#   Android:                         docker compose run --rm --build android -> ./out/app-release.apk
 #
+# IMAGE_TAG can be set in `.env`; the default matches the latest release image.
 # Database credentials come from `.env` (copy `.env.example` to `.env` first).
 services:
   db:
+    image: postgres:${POSTGRES_TAG:-19-alpine}
     build: ./backend/db
+    # `docker compose up` pulls the image; `docker compose up --build` builds it.
+    pull_policy: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -16,6 +21,7 @@ services:
       # Postgres 18+ stores data in a version-specific subdirectory, so the
       # volume must be mounted at /var/lib/postgresql (not .../data).
       - db-data:/var/lib/postgresql
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -23,7 +29,9 @@ services:
       retries: 10
 
   backend:
+    image: ghcr.io/haj-dev/arehaj/backend:${RELEASE_TAG:-latest}
     build: ./backend
+    pull_policy: always
     ports:
       - "8080:8080"
     environment:
@@ -37,7 +45,9 @@ services:
       - db
 
   web:
+    image: ghcr.io/haj-dev/arehaj/web:${RELEASE_TAG:-latest}
     build: ./web
+    pull_policy: always
     ports:
       - "8000:80"
     depends_on:

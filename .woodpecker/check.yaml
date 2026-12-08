@@ -11,6 +11,8 @@ depends_on:
     optional: true
   - name: mobile
     optional: true
+  - name: secrets_and_dependencies_scanning
+    optional: true
 
 steps:
   - name: check
