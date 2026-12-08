@@ -17,7 +17,7 @@ use serde_json::{
 };
 use sqlx::{postgres::PgRow, Row};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct RegisterData {
     email: String,
     password: String,
@@ -88,6 +88,22 @@ pub async fn send_verification_email(to: &str, verification_url: &str) -> Result
     Ok(())
 }
 
+/// Creates an account with an Argon2-hashed password.
+#[utoipa::path(
+    post,
+    path = "/user/register",
+    tag = "user",
+    request_body = RegisterData,
+    responses(
+        (status = 200, description = "Account created", body = Value,
+            example = json!({ "message": "Registered successfully!" })),
+        (status = 400, description = "Body is not syntactically valid JSON", body = String, content_type = "text/plain"),
+        (status = 409, description = "Email already registered", body = String, content_type = "text/plain"),
+        (status = 415, description = "Missing `Content-Type: application/json`", body = String, content_type = "text/plain"),
+        (status = 422, description = "Body does not match `RegisterData`", body = String, content_type = "text/plain"),
+        (status = 500, description = "Hashing or database failure", body = String, content_type = "text/plain")
+    )
+)]
 pub async fn register(
     State(state): State<AppState>,
     Json(data): Json<RegisterData>,
@@ -133,6 +149,24 @@ pub async fn register(
     Ok(Json(json!({ "message": "Registered successfully!" })))
 }
 
+/// Marks the account as verified when `token` matches the one emailed at registration.
+#[utoipa::path(
+    get,
+    path = "/user/verify",
+    tag = "user",
+    params(
+        ("email" = String, Query, description = "Email address of the account to verify"),
+        ("token" = String, Query, description = "Verification token sent by email")
+    ),
+    responses(
+        (status = 200, description = "Email verified", body = Value,
+            example = json!({ "message": "Email verified successfully!" })),
+        (status = 400, description = "`email` or `token` is missing or empty", body = String, content_type = "text/plain"),
+        (status = 401, description = "Token does not match", body = String, content_type = "text/plain"),
+        (status = 404, description = "No account with this email", body = String, content_type = "text/plain"),
+        (status = 500, description = "Database failure", body = String, content_type = "text/plain")
+    )
+)]
 pub async fn verify_email(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
@@ -181,6 +215,21 @@ pub async fn verify_email(
     }
 }
 
+/// Checks the credentials and sets the private `id` login cookie.
+#[utoipa::path(
+    post,
+    path = "/user/login",
+    tag = "user",
+    request_body = RegisterData,
+    responses(
+        (status = 200, description = "Logged in; the response sets the private `id` cookie"),
+        (status = 400, description = "Body is not syntactically valid JSON", body = String, content_type = "text/plain"),
+        (status = 401, description = "Unknown email or wrong password", body = String, content_type = "text/plain"),
+        (status = 415, description = "Missing `Content-Type: application/json`", body = String, content_type = "text/plain"),
+        (status = 422, description = "Body does not match `RegisterData`", body = String, content_type = "text/plain"),
+        (status = 500, description = "Database failure", body = String, content_type = "text/plain")
+    )
+)]
 pub async fn login(
     jar: PrivateCookieJar,
     State(state): State<AppState>,
@@ -242,12 +291,31 @@ pub async fn login(
     Ok(jar.add(cookie))
 }
 
-pub async fn logout(State(_): State<AppState>, jar: PrivateCookieJar) -> PrivateCookieJar {
+/// Removes the login cookie.
+#[utoipa::path(
+    post,
+    path = "/user/logout",
+    tag = "user",
+    responses((status = 200, description = "Logged out; the response clears the `id` cookie"))
+)]
+pub async fn logout(State(_state): State<AppState>, jar: PrivateCookieJar) -> PrivateCookieJar {
     let cookie = Cookie::build(("id", "")).path("/").build();
 
     jar.remove(cookie)
 }
 
+/// Deletes the logged-in user's account and clears the login cookie.
+#[utoipa::path(
+    delete,
+    path = "/user/delete_me",
+    tag = "user",
+    responses(
+        (status = 200, description = "Account deleted; the response clears the `id` cookie"),
+        (status = 400, description = "The login cookie does not hold a user id", body = String, content_type = "text/plain"),
+        (status = 401, description = "No login cookie, or no such user", body = String, content_type = "text/plain"),
+        (status = 500, description = "Database failure", body = String, content_type = "text/plain")
+    )
+)]
 pub async fn delete_me(
     State(state): State<AppState>,
     jar: PrivateCookieJar,

@@ -93,6 +93,12 @@ The definition is a recursive structure, not a list of nodes and edges. "Merge" 
 
 **Decision**: the trigger's id is always `trigger`. Every other node gets `node_<n>` from a counter stored on the workflow (`workflows.next_node_seq`). The id is assigned when the node is created and **never changes, even if the node is moved**, so moving a step never silently rewires a `{{ node_2.x }}` reference. Ids match `^[a-z][a-z0-9_]{0,31}$` and are unique within a definition.
 
+**Known limitation: the builder assigns ids.** No route hands out ids from `next_node_seq` (`WorkflowStore::allocate_node_ids` exists but nothing calls it), and a workflow that was never saved has no counter yet. The builder therefore numbers nodes itself, and the server only checks that ids are well-formed and unique within the definition. The builder must keep a counter for the editing session and **never reuse an id within it**: if `node_3` is deleted and a new node gets `node_3` again, a leftover `{{ node_3.x }}` silently points to the new node, and validation does not catch it when the new node has an output with the same key.
+
+Reuse across sessions is harmless: save-time validation rejects references to nodes that do not exist, so a stored definition never refers to a deleted node. The only effect is cosmetic: in run history, `node_3` of an old version can be a different step from `node_3` of the current one (each run records its `workflow_version_id`).
+
+If this needs fixing later, no new route is required: on save, raise `next_node_seq` above the highest `node_<n>` in the definition and return it from `GET /workflows/{id}`, so the builder starts its counter there.
+
 ### 2.4 Decision: minimum content and empty branches
 
 A sequence is **effective** when it contains at least one reaction, at any depth.
@@ -475,8 +481,13 @@ The roles never call each other; they only share the database. Each role can the
 
 **Enable** (`PATCH /workflows/{id}` `{ "enabled": true }`):
 
-1. Call `init_cursor()`, or `subscribe()` for a webhook action. This is a network call, so it happens outside the transaction.
-2. In one transaction: `trigger_state.status = 'active'`, store the cursor, `next_poll_at = now()`, `workflows.enabled = true`.
+1. Compile the current version again against the user's connections: a connection may have been revoked since it was saved. On failure, return 422.
+2. In one transaction, if the current version is still the one compiled (409 otherwise): `trigger_state.status = 'active'`, `cursor = NULL`, `next_poll_at = now()`, `workflows.enabled = true`.
+3. The scheduler sees a `NULL` cursor and calls `init_cursor()` (or `subscribe()` for a webhook action) before its first poll. That network call needs the connection's credentials, which only the scheduler decrypts and refreshes, so it does not happen in the request.
+
+Enabling a workflow that is already enabled with an active trigger changes nothing. If its trigger is `paused` (after `AuthRevoked`), enabling arms it again.
+
+**Save while enabled**: if the trigger (action, connection or params) changed, the cursor is set to `NULL` and `next_poll_at = now()`, so the new trigger starts from "now" in the same way.
 
 **Decision**: events that happened while a workflow was disabled are **ignored**, because the cursor starts at "now". Re-enabling a workflow never replays a backlog.
 
@@ -806,6 +817,8 @@ pub enum StepError {
 ---
 
 ## 10. HTTP API summary
+
+Every route is served under `/api/v1`, and so are the OpenAPI document (`/api/v1/openapi.json`) and Swagger UI (`/api/v1/docs`). The paths in this document are relative to that prefix: `GET /catalogue` is `GET /api/v1/catalogue`.
 
 | Endpoint                                          | Client       | Purpose                                         |
 | ------------------------------------------------- | ------------ | ----------------------------------------------- |

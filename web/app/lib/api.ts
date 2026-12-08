@@ -1,10 +1,17 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
 
-export async function api(path: string, method = "POST", body?: unknown): Promise<Response> {
+export async function api(
+  path: string,
+  method = "POST",
+  body?: unknown,
+): Promise<Response> {
   const res = await fetch(`/api/v1${path}`, {
     method,
     credentials: "include",

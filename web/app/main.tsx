@@ -4,10 +4,9 @@ import Login from "./login/page";
 import Register from "./register/page";
 import "./styles.css";
 
-const isRegisterPage = window.location.pathname.replace(/\/+$/, "") === "/register";
+const isRegisterPage =
+  window.location.pathname.replace(/\/+$/, "") === "/register";
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    {isRegisterPage ? <Register /> : <Login />}
-  </StrictMode>,
+  <StrictMode>{isRegisterPage ? <Register /> : <Login />}</StrictMode>,
 );
