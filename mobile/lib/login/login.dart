@@ -68,11 +68,10 @@ class _LoginPageState extends State<LoginPage> {
 
   String? get _emailError =>
       _emailTouched && !_emailRe.hasMatch(_emailCtrl.text)
-      ? 'Enter a valid email address'
-      : null;
+          ? 'Enter a valid email address'
+          : null;
 
-  String? get _passwordError =>
-      _passwordTouched && _passwordCtrl.text.isEmpty
+  String? get _passwordError => _passwordTouched && _passwordCtrl.text.isEmpty
       ? 'Password is required'
       : null;
 

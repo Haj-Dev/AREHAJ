@@ -77,8 +77,9 @@ class _RegisterPageState extends State<RegisterPage> {
   String? get _confirmError {
     if (!_confirmTouched) return null;
     if (_confirmCtrl.text.isEmpty) return 'Please confirm your password';
-    if (_confirmCtrl.text != _passwordCtrl.text)
+    if (_confirmCtrl.text != _passwordCtrl.text) {
       return 'Passwords do not match';
+    }
     return null;
   }
 
