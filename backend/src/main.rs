@@ -1,70 +1,14 @@
 mod metadata;
 mod user;
 
-use axum::{
-    extract::{Query, State},
-    http::StatusCode,
-    Json,
-};
 use axum_extra::extract::cookie::Key;
 use metadata::AppState;
-use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
 use std::time::Duration;
 use utoipa::OpenApi;
 use utoipa_axum::{router::OpenApiRouter, routes};
-
-/// Demo endpoint: stores a new user named `?name=` and greets the latest one.
-#[utoipa::path(
-    get,
-    path = "/hello",
-    tag = "demo",
-    params(("name" = String, Query, description = "Name to store before greeting")),
-    responses(
-        (status = 200, description = "Greeting for the latest user", body = Value,
-            example = json!({ "message": "Hello world, from our Rust backend 🦀" })),
-        (status = 400, description = "`name` is missing or empty", body = String, content_type = "text/plain"),
-        (status = 500, description = "Database failure", body = String, content_type = "text/plain")
-    )
-)]
-async fn hello(
-    State(state): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Result<Json<Value>, (StatusCode, String)> {
-    // A query with `?name=...` inserts a new user; without it we just read the latest.
-    if let Some(name) = q.get("name").map(|n| n.trim()).filter(|n| !n.is_empty()) {
-        sqlx::query("INSERT INTO users (name) VALUES ($1)")
-            .bind(name)
-            .execute(&state.db)
-            .await
-            .map_err(internal_error)?;
-    } else {
-        return Err((StatusCode::BAD_REQUEST, "name is required".to_string()));
-    }
-
-    let name: String =
-        sqlx::query_scalar("SELECT name FROM users ORDER BY created_at DESC, id DESC LIMIT 1")
-            .fetch_one(&state.db)
-            .await
-            .map_err(internal_error)?;
-
-    println!("user name: {name}");
-
-    Ok(Json(
-        json!({ "message": format!("Hello {name}, from our Rust backend 🦀") }),
-    ))
-}
-
-fn internal_error(err: sqlx::Error) -> (StatusCode, String) {
-    eprintln!("database error: {err}");
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "database error".to_owned(),
-    )
-}
 
 async fn connect_with_retry(options: &PgConnectOptions) -> anyhow::Result<PgPool> {
     let mut retries = 0;
@@ -105,11 +49,11 @@ async fn main() -> anyhow::Result<()> {
     let workflow_routes = backend::api::routes(Arc::new(registry), db.clone(), cookie_key.clone());
 
     let app_routes = OpenApiRouter::new()
-        .routes(routes!(hello))
         .routes(routes!(user::register))
         .routes(routes!(user::login))
         .routes(routes!(user::logout))
         .routes(routes!(user::delete_me))
+        .routes(routes!(user::verify_email))
         .with_state(AppState {
             db,
             key: cookie_key,

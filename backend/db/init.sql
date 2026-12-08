@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS users (
     name       TEXT,
     email      TEXT UNIQUE,
     password   TEXT,
+    verified   BOOL DEFAULT FALSE,
+    verify_hash VARCHAR(255),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

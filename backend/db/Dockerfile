@@ -4,9 +4,10 @@ COPY init.sql /docker-entrypoint-initdb.d/init.sql
 
 COPY backup.sh /usr/bin/backup.sh
 COPY cleanup_logs.sh /usr/bin/cleanup_logs.sh
+COPY cleanup_unverified_users.sh /usr/bin/cleanup_unverified_users.sh
 COPY restore_backup.sh /usr/bin/restore_backup.sh
 
-RUN chmod 0755 /usr/bin/backup.sh /usr/bin/cleanup_logs.sh /usr/bin/restore_backup.sh
+RUN chmod 0755 /usr/bin/backup.sh /usr/bin/cleanup_logs.sh /usr/bin/cleanup_unverified_users.sh /usr/bin/restore_backup.sh
 
 COPY crontab /etc/crontabs/postgres
 RUN chmod 0600 /etc/crontabs/postgres && chown postgres:postgres /etc/crontabs/postgres
@@ -17,8 +18,8 @@ RUN mkdir -p /var/log/postgresql && chown postgres:postgres /var/log/postgresql
 COPY entrypoint.sh /usr/local/bin/cron-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/cron-entrypoint.sh
 
-RUN touch /var/log/backup.log \
- && chown postgres:postgres /var/log/backup.log
+RUN touch /var/log/backup.log /var/log/unverified-users-cleanup.log \
+ && chown postgres:postgres /var/log/backup.log /var/log/unverified-users-cleanup.log
 
 RUN apk add --no-cache logrotate
 
