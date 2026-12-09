@@ -1,13 +1,20 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { listWorkflows } from "../lib/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getWorkflowCatalogue, listConnections, listWorkflows } from "../lib/api";
 import Dashboard from "./page";
 
 vi.mock("../lib/api", () => ({
+  getWorkflowCatalogue: vi.fn(),
+  listConnections: vi.fn(),
   listWorkflows: vi.fn(),
 }));
 
 describe("Dashboard", () => {
+  beforeEach(() => {
+    vi.mocked(getWorkflowCatalogue).mockResolvedValue([]);
+    vi.mocked(listConnections).mockResolvedValue([]);
+  });
+
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -43,5 +50,51 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     expect(await screen.findByText(/no workflows yet/i)).toBeInTheDocument();
+  });
+
+  it("shows connected services and lets the user connect another Google account", async () => {
+    vi.mocked(getWorkflowCatalogue).mockResolvedValue([
+      {
+        id: "gmail",
+        name: { en: "Gmail" },
+        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        actions: [],
+        reactions: [],
+      },
+    ]);
+    vi.mocked(listConnections).mockResolvedValue([
+      {
+        id: "connection-1",
+        service: "gmail",
+        external_account: "ada@example.com",
+        status: "active",
+      },
+    ]);
+
+    render(<Dashboard />);
+
+    expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    expect(screen.getByText("1 connected")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Connect another Google account" }),
+    ).toHaveAttribute("href", "/api/v1/oauth/google/start");
+  });
+
+  it("offers a Google OAuth connection when no account is connected", async () => {
+    vi.mocked(getWorkflowCatalogue).mockResolvedValue([
+      {
+        id: "gmail",
+        name: { en: "Gmail" },
+        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        actions: [],
+        reactions: [],
+      },
+    ]);
+
+    render(<Dashboard />);
+
+    expect(
+      await screen.findByRole("link", { name: "Connect Google" }),
+    ).toHaveAttribute("href", "/api/v1/oauth/google/start");
   });
 });

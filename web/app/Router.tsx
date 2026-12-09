@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Dashboard from "./dashboard/page";
+import EditWorkflow from "./edit/page";
 import Login from "./login/page";
 import Register from "./register/page";
 
@@ -18,7 +19,12 @@ export default function Router() {
   }
 
   const normalizedPath = path.replace(/\/+$/, "") || "/";
-  if (normalizedPath === "/dashboard") return <Dashboard />;
+  if (normalizedPath === "/dashboard") {
+    return <Dashboard onCreateWorkflow={() => navigate("/edit")} />;
+  }
+  if (normalizedPath === "/edit") {
+    return <EditWorkflow onBack={() => navigate("/dashboard")} />;
+  }
   if (normalizedPath === "/register") return <Register />;
   return <Login onSuccess={() => navigate("/dashboard")} />;
 }

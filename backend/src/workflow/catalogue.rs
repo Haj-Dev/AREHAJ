@@ -20,6 +20,7 @@ pub struct I18n(pub BTreeMap<String, String>);
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum AuthKind {
     None,
+    #[serde(rename = "oauth2")]
     OAuth2 {
         provider: String,
         scopes: Vec<String>,
