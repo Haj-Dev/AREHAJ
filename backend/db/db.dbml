@@ -1,0 +1,150 @@
+Table "users" {
+  "id" INTEGER [pk, increment]
+  "email" TEXT [unique, not null]
+  "password" TEXT [not null]
+  "verified" BOOL [not null, default: false]
+  "verify_hash" VARCHAR(255) [not null]
+  "created_at" TIMESTAMPTZ [not null, default: `now()`]
+}
+
+Table "connections" {
+  "id" UUID [pk]
+  "user_id" INTEGER [not null]
+  "service_id" TEXT [not null]
+  "external_account" TEXT [not null]
+  "scopes" "TEXT[]" [not null]
+  "access_token" BYTEA [not null]
+  "refresh_token" BYTEA
+  "expires_at" TIMESTAMPTZ
+  "status" TEXT [not null, check: `status IN ('active', 'needs_reauth', 'revoked')`, default: 'active']
+  "created_at" TIMESTAMPTZ [not null, default: `now()`]
+
+  Indexes {
+    (user_id, service_id, external_account) [unique]
+  }
+}
+
+Table "workflows" {
+  "id" UUID [pk]
+  "user_id" INTEGER [not null]
+  "name" TEXT [not null]
+  "enabled" BOOLEAN [not null, default: false]
+  "current_version_id" UUID
+  "next_node_seq" INTEGER [not null, check: `next_node_seq > 0`, default: 1]
+  "created_at" TIMESTAMPTZ [not null, default: `now()`]
+  "updated_at" TIMESTAMPTZ [not null, default: `now()`]
+}
+
+Table "workflow_versions" {
+  "id" UUID [pk]
+  "workflow_id" UUID [not null]
+  "version" INTEGER [not null, check: `version > 0`]
+  "definition" JSONB [not null]
+  "created_at" TIMESTAMPTZ [not null, default: `now()`]
+
+  Indexes {
+    (workflow_id, version) [unique]
+    (workflow_id, id) [unique]
+  }
+}
+
+Table "trigger_state" {
+  "workflow_id" UUID [pk]
+  "action_id" TEXT [not null]
+  "connection_id" UUID
+  "params" JSONB [not null]
+  "status" TEXT [not null, check: `status IN ('active', 'paused', 'disabled')`]
+  "cursor" JSONB
+  "next_poll_at" TIMESTAMPTZ
+  "locked_until" TIMESTAMPTZ
+  "consecutive_errors" INTEGER [not null, check: `consecutive_errors >= 0`, default: 0]
+  "last_error" TEXT
+  "webhook" JSONB
+
+  Indexes {
+    next_poll_at [name: "trigger_due"]
+  }
+}
+
+Table "trigger_events" {
+  "id" UUID [pk]
+  "workflow_id" UUID [not null]
+  "event_key" TEXT [not null]
+  "payload" JSONB [not null]
+  "occurred_at" TIMESTAMPTZ [not null]
+  "detected_at" TIMESTAMPTZ [not null, default: `now()`]
+
+  Indexes {
+    (workflow_id, event_key) [unique]
+  }
+}
+
+Table "runs" {
+  "id" UUID [pk]
+  "workflow_id" UUID [not null]
+  "workflow_version_id" UUID [not null]
+  "event_id" UUID [unique, not null]
+  "status" TEXT [not null, check: `status IN ('queued', 'running', 'succeeded', 'failed')`]
+  "error_code" TEXT
+  "locked_until" TIMESTAMPTZ
+  "created_at" TIMESTAMPTZ [not null, default: `now()`]
+  "started_at" TIMESTAMPTZ
+  "finished_at" TIMESTAMPTZ
+
+  Indexes {
+    created_at [name: "runs_pending"]
+    (workflow_id, created_at [desc]) [name: "runs_by_workflow"]
+  }
+}
+
+Table "run_steps" {
+  "run_id" UUID [not null]
+  "node_id" TEXT [not null]
+  "seq" INTEGER [not null]
+  "status" TEXT [not null, check: `status IN ('pending', 'running', 'succeeded', 'failed', 'skipped')`]
+  "attempt" INTEGER [not null, check: `attempt >= 0`, default: 0]
+  "input" JSONB
+  "output" JSONB
+  "error" JSONB
+  "started_at" TIMESTAMPTZ
+  "finished_at" TIMESTAMPTZ
+
+  Indexes {
+    (run_id, node_id) [pk]
+  }
+}
+
+Table "oauth_states" {
+  "state_hash" BYTEA [pk]
+  "user_id" INTEGER [not null]
+  "provider" TEXT [not null, check: `provider IN ('google')`]
+  "code_verifier" BYTEA [not null]
+  "expires_at" TIMESTAMPTZ [not null]
+  "created_at" TIMESTAMPTZ [not null, default: `now()`]
+
+  Indexes {
+    expires_at [name: "oauth_states_expiry"]
+  }
+}
+
+Ref:"users"."id" <? "connections"."user_id" [delete: cascade]
+
+Ref:"users"."id" <? "workflows"."user_id" [delete: cascade]
+
+Ref:"workflows"."id" <? "workflow_versions"."workflow_id" [delete: cascade]
+
+Ref:"workflows"."id" <? "trigger_state"."workflow_id" [delete: cascade]
+
+Ref:"connections"."id" ?<? "trigger_state"."connection_id" [delete: set null]
+
+Ref:"workflows"."id" <? "trigger_events"."workflow_id" [delete: cascade]
+
+Ref:"workflows"."id" <? "runs"."workflow_id" [delete: cascade]
+
+Ref:"workflow_versions"."id" <? "runs"."workflow_version_id"
+
+Ref:"trigger_events"."id" <? "runs"."event_id" [delete: cascade]
+
+Ref:"runs"."id" <? "run_steps"."run_id" [delete: cascade]
+
+Ref:"users"."id" <? "oauth_states"."user_id" [delete: cascade]
