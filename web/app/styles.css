@@ -679,6 +679,10 @@ button:disabled {
   color: #315d25;
 }
 
+.workflow-toggle {
+  flex: 0 0 auto;
+}
+
 .workflow-add-button {
   width: 100%;
   min-height: 56px;

@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getWorkflowCatalogue,
@@ -52,8 +58,12 @@ describe("Router", () => {
     window.history.replaceState({}, "", "/dashboard");
 
     render(<Router />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add workflow" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add workflow" }),
+    );
 
-    expect(await screen.findByRole("heading", { name: "Add a step" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Add a step" }),
+    ).toBeInTheDocument();
   });
 });

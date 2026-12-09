@@ -1,7 +1,17 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EditWorkflow from "./page";
-import { createWorkflow, getWorkflowCatalogue, listConnections } from "../lib/api";
+import {
+  createWorkflow,
+  getWorkflowCatalogue,
+  listConnections,
+} from "../lib/api";
 
 vi.mock("../lib/api", () => ({
   createWorkflow: vi.fn(),
@@ -27,7 +37,9 @@ describe("EditWorkflow", () => {
             service: "mail",
             description: { en: "New email" },
             params: [],
-            outputs: [{ key: "subject", type: "string", label: { en: "Subject" } }],
+            outputs: [
+              { key: "subject", type: "string", label: { en: "Subject" } },
+            ],
           },
         ],
         reactions: [
