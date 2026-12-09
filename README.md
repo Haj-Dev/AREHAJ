@@ -117,6 +117,8 @@ Compose development, keep the example value:
 client secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a
 deployed site, set `GOOGLE_REDIRECT_URI` to the public HTTPS API callback URL
 and register that exact URL with Google.
+Go to the "Audience" section at the left of the screen, select "Add users"
+and add the emails that you want to use for your workflows.
 
 Generate the token-encryption key from 32 random bytes:
 
