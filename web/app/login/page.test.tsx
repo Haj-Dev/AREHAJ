@@ -13,9 +13,10 @@ describe("Login", () => {
     vi.clearAllMocks();
   });
 
-  it("submits valid credentials and shows success", async () => {
+  it("submits valid credentials and calls onSuccess", async () => {
     vi.mocked(login).mockResolvedValue(new Response());
-    render(<Login />);
+    const onSuccess = vi.fn();
+    render(<Login onSuccess={onSuccess} />);
 
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "ada@example.com" },
@@ -25,9 +26,8 @@ describe("Login", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Signed in successfully.",
-    );
+    await screen.findByRole("status");
+    expect(onSuccess).toHaveBeenCalledOnce();
     expect(login).toHaveBeenCalledWith(
       "ada@example.com",
       "correct-horse-battery-staple",

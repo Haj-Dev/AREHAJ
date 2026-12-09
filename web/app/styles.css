@@ -350,3 +350,143 @@ button:disabled {
     padding: 48px 24px;
   }
 }
+
+.dashboard-root {
+  min-height: 100vh;
+  background: var(--base);
+}
+
+.dashboard-header {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(20px, 6vw, 80px);
+  border-bottom: 1px solid var(--surface0);
+  background: var(--mantle);
+}
+
+.dashboard-brand {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.06em;
+  text-decoration: none;
+}
+
+.dashboard-header-label,
+.dashboard-eyebrow {
+  color: #8c5c13;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.dashboard-main {
+  display: block;
+  padding: clamp(36px, 7vw, 80px) 24px;
+}
+
+.dashboard-content {
+  width: min(100%, 760px);
+  margin: 0 auto;
+}
+
+.dashboard-eyebrow {
+  margin: 0 0 10px;
+}
+
+.dashboard-title {
+  font-size: clamp(32px, 5vw, 44px);
+  font-weight: 650;
+  letter-spacing: -0.05em;
+}
+
+.dashboard-description {
+  margin: 10px 0 32px;
+  color: #6c6f85;
+  font-size: 15px;
+}
+
+.workflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dashboard-message {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--surface0);
+  background: var(--mantle);
+  color: #6c6f85;
+}
+
+.dashboard-error {
+  border-left: 3px solid var(--red);
+  color: var(--red);
+}
+
+.workflow-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid var(--surface0);
+  background: var(--mantle);
+}
+
+.workflow-card-copy h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.workflow-card-copy p {
+  margin: 6px 0 0;
+  color: #6c6f85;
+  font-size: 13px;
+}
+
+.workflow-status {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  background: var(--surface0);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workflow-status.is-enabled {
+  background: #e8f4e4;
+  color: #315d25;
+}
+
+.workflow-add-button {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 16px;
+  gap: 10px;
+  border: 1px dashed #b6a275;
+  background: transparent;
+  color: #8c5c13;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.workflow-add-button span:first-child {
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.workflow-add-button:hover:not(:disabled) {
+  background: #f8edda;
+  filter: none;
+}
+
+@media (max-width: 480px) {
+  .workflow-card {
+    align-items: flex-start;
+  }
+}
