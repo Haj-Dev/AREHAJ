@@ -1358,6 +1358,29 @@ button:disabled {
   font-size: 10px;
 }
 
+.editor-delete-button {
+  width: auto;
+  height: 34px;
+  margin: 0 22px 7px;
+  padding: 0 10px;
+  border: 1px solid #efcbd1;
+  background: #fff8f9;
+  color: #a42a43;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.editor-delete-button:hover:not(:disabled) {
+  background: #fce8ec;
+  filter: none;
+}
+
+.editor-delete-help {
+  margin: 0 22px 17px;
+  color: #999baa;
+  font-size: 9px;
+}
+
 .editor-connection-notice {
   margin: 0 22px 18px;
   padding: 13px;

@@ -116,4 +116,57 @@ describe("EditWorkflow", () => {
     );
     expect(createWorkflow).not.toHaveBeenCalled();
   });
+
+  it("deletes the trigger, a reaction, and a condition with its branch actions", async () => {
+    vi.mocked(getWorkflowCatalogue).mockResolvedValue([
+      {
+        id: "mail",
+        name: { en: "Mail" },
+        auth: { kind: "none" },
+        actions: [
+          {
+            id: "mail.received",
+            service: "mail",
+            description: { en: "New email" },
+            params: [],
+            outputs: [{ key: "subject", type: "string", label: { en: "Subject" } }],
+          },
+        ],
+        reactions: [
+          {
+            id: "mail.reply",
+            service: "mail",
+            description: { en: "Send a reply" },
+            params: [],
+          },
+        ],
+      },
+    ]);
+    vi.mocked(listConnections).mockResolvedValue([]);
+
+    render(<EditWorkflow />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /New email/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete trigger" }));
+    expect(screen.getByText("Choose a trigger")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /New email/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Conditions" }));
+    fireEvent.click(screen.getByRole("button", { name: /If \/ else condition/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Reactions" }));
+    fireEvent.click(screen.getByRole("button", { name: /Send a reply/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete action" }));
+    expect(screen.queryByRole("button", { name: /Send a reply/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Choose a path based on your data/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete condition" }));
+
+    expect(
+      screen.queryByRole("button", { name: /Choose a path based on your data/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/end of workflow/i)).toBeInTheDocument();
+  });
 });

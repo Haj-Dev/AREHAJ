@@ -265,6 +265,48 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
     );
   }
 
+  function deleteSelectedNode() {
+    if (selected === "trigger") {
+      setTrigger(null);
+      setTriggerParams({});
+      setTriggerConnection("");
+      setCondition((current) =>
+        current?.outputRef.startsWith("trigger.")
+          ? { ...current, outputRef: "" }
+          : current,
+      );
+      setSelected("");
+      return;
+    }
+
+    if (condition && selected === condition.id) {
+      setCondition(null);
+      setActiveBranch("main");
+      setSelected("");
+      return;
+    }
+
+    const nodeToDelete = [
+      ...steps,
+      ...(condition?.then ?? []),
+      ...(condition?.otherwise ?? []),
+    ].find((node) => node.id === selected);
+    if (!nodeToDelete) return;
+
+    setSteps((current) => current.filter((node) => node.id !== selected));
+    setCondition((current) =>
+      current
+        ? {
+            ...current,
+            outputRef: current.outputRef.startsWith(`${selected}.`) ? "" : current.outputRef,
+            then: current.then.filter((node) => node.id !== selected),
+            otherwise: current.otherwise.filter((node) => node.id !== selected),
+          }
+        : current,
+    );
+    setSelected("");
+  }
+
   function definition(): WorkflowDefinition {
     const makeSteps = (nodes: ReactionNode[]) =>
       nodes.map((node) => ({
@@ -532,6 +574,14 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
                 <button type="button" className="editor-close" aria-label="Close settings" onClick={() => setSelected("")}>×</button>
               </div>
               <p className="editor-inspector-service">Choose a field and the value it should match.</p>
+              <button
+                type="button"
+                className="editor-delete-button"
+                onClick={deleteSelectedNode}
+              >
+                Delete condition
+              </button>
+              <p className="editor-delete-help">This also removes actions inside its branches.</p>
               <label className="editor-field">
                 Field
                 <select
@@ -591,6 +641,13 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
                 <button type="button" className="editor-close" aria-label="Close settings" onClick={() => setSelected("")}>×</button>
               </div>
               <p className="editor-inspector-service">{selectedNode.service} · {selected === "trigger" ? "Trigger" : "Action"}</p>
+              <button
+                type="button"
+                className="editor-delete-button"
+                onClick={deleteSelectedNode}
+              >
+                {selected === "trigger" ? "Delete trigger" : "Delete action"}
+              </button>
               {getConnectionsFor(selectedNode.service).length > 0 && (
                 <label className="editor-field">
                   Connected account
