@@ -11,7 +11,7 @@ backend/
 ├── Dockerfile
 ├── architecture.md
 ├── db/
-│   ├── init.sql
+│   ├── schema.sql
 │   ├── backup.sh
 │   ├── restore_backup.sh
 │   ├── cleanup_logs.sh
@@ -130,7 +130,7 @@ Before considering a connector ready, verify that:
 
 | File | Responsibility |
 | --- | --- |
-| [`db/init.sql`](db/init.sql) | Creates the users, connections, workflows, versions, trigger state/events, runs, run steps, and OAuth state tables and indexes. PostgreSQL applies it only when initializing a new data directory; it does not update an existing volume. |
+| [`db/schema.sql`](db/schema.sql) | Creates the users, connections, workflows, versions, trigger state/events, runs, run steps, and OAuth state tables and indexes. PostgreSQL applies it only when initializing a new data directory; it does not update an existing volume. |
 | [`db/Dockerfile`](db/Dockerfile) | Builds the PostgreSQL image with initialization, maintenance scripts, cron configuration, log rotation, and PostgreSQL configuration. |
 | [`db/backup.sh`](db/backup.sh) | Creates a compressed `pg_dump` backup and removes backups older than seven days. |
 | [`db/restore_backup.sh`](db/restore_backup.sh) | Validates and restores a selected compressed SQL backup. Restoring replaces the target database contents. |
@@ -143,7 +143,7 @@ Before considering a connector ready, verify that:
 
 ## Startup and Request Flow
 
-1. The PostgreSQL image runs `db/init.sql` when creating a fresh data directory.
+1. The PostgreSQL image runs `db/schema.sql` when creating a fresh data directory.
 2. `main.rs` creates a PostgreSQL pool using SQLx `PgConnectOptions` and retries while the database starts; it does not apply schema changes.
 3. Startup loads `SECRET_BYTES`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `CONNECTION_ENCRYPTION_KEY`.
 4. Gmail action/reaction implementations are registered in a `Registry` and supplied to the catalogue and validation API.
@@ -261,7 +261,7 @@ The OAuth callback URL must exactly match an authorized redirect URI in Google C
 - The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet. OAuth start therefore depends on that branch being merged or otherwise providing the same encrypted `id` cookie.
 - Workflow create and validation use the authenticated cookie user ID and the user's saved connection summaries. The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet, so clients cannot obtain the required cookie from this server until that auth integration is merged.
 - Workflow update/list/detail, connection list/delete, enable/disable, run history, and hook intake routes are not implemented.
-- Database schema changes must be reflected in `db/init.sql` and will only be applied automatically to newly initialized PostgreSQL data directories. Existing volumes require a deliberate, separately applied SQL update or recreation after backing up data.
+- Database schema changes must be reflected in `db/schema.sql` and will only be applied automatically to newly initialized PostgreSQL data directories. Existing volumes require a deliberate, separately applied SQL update or recreation after backing up data. Keep the corresponding files in `charts/arehaj/files/` in sync.
 - OAuth stores encrypted Gmail tokens, but no Vault currently decrypts/refreshes them for Gmail connector calls.
 - The in-memory executor is not driven by a scheduler or durable queue. Polling `gmail.email_received` is implemented as a connector, but no scheduled service invokes it yet.
 - Startup currently reads standard PostgreSQL environment variables through `PgConnectOptions`; verify the backend container provides matching `PGHOST`, `PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings (Compose currently declares `DATABASE_URL`).
