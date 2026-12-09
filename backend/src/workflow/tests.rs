@@ -74,6 +74,23 @@ fn registry() -> Registry {
     registry
 }
 
+#[test]
+fn oauth_auth_kind_uses_the_documented_catalogue_name() {
+    let auth = AuthKind::OAuth2 {
+        provider: "google".to_owned(),
+        scopes: vec!["gmail.readonly".to_owned()],
+    };
+
+    assert_eq!(
+        serde_json::to_value(auth).unwrap(),
+        json!({
+            "kind": "oauth2",
+            "provider": "google",
+            "scopes": ["gmail.readonly"]
+        }),
+    );
+}
+
 struct TestPollingAction {
     descriptor: ActionDescriptor,
 }
