@@ -1,12 +1,20 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EditWorkflow from "./page";
-import { createWorkflow, getWorkflowCatalogue, listConnections } from "../lib/api";
+import {
+  createWorkflow,
+  getWorkflow,
+  getWorkflowCatalogue,
+  listConnections,
+  updateWorkflow,
+} from "../lib/api";
 
 vi.mock("../lib/api", () => ({
   createWorkflow: vi.fn(),
+  getWorkflow: vi.fn(),
   getWorkflowCatalogue: vi.fn(),
   listConnections: vi.fn(),
+  updateWorkflow: vi.fn(),
 }));
 
 describe("EditWorkflow", () => {
@@ -168,5 +176,70 @@ describe("EditWorkflow", () => {
       screen.queryByRole("button", { name: /Choose a path based on your data/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByText(/end of workflow/i)).toBeInTheDocument();
+  });
+
+  it("loads an existing workflow and saves changes to its existing id", async () => {
+    vi.mocked(getWorkflowCatalogue).mockResolvedValue([
+      {
+        id: "mail",
+        name: { en: "Mail" },
+        auth: { kind: "none" },
+        actions: [
+          {
+            id: "mail.received",
+            service: "mail",
+            description: { en: "New email" },
+            params: [],
+            outputs: [],
+          },
+        ],
+        reactions: [
+          {
+            id: "mail.reply",
+            service: "mail",
+            description: { en: "Send a reply" },
+            params: [],
+            outputs: [],
+          },
+        ],
+      },
+    ]);
+    vi.mocked(getWorkflow).mockResolvedValue({
+      id: "workflow-42",
+      name: "Existing workflow",
+      enabled: false,
+      version: 2,
+      definition: {
+        schema_version: 1,
+        trigger: { action: "mail.received", params: {} },
+        body: {
+          steps: [{ id: "node_4", reaction: "mail.reply", params: {} }],
+        },
+      },
+    });
+    vi.mocked(listConnections).mockResolvedValue([]);
+    vi.mocked(updateWorkflow).mockResolvedValue();
+    const onBack = vi.fn();
+
+    render(<EditWorkflow workflowId="workflow-42" onBack={onBack} />);
+
+    expect(await screen.findByRole("textbox", { name: "Workflow name" })).toHaveValue(
+      "Existing workflow",
+    );
+    expect(screen.getByRole("button", { name: /New email/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Send a reply/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(updateWorkflow).toHaveBeenCalledOnce());
+    expect(updateWorkflow).toHaveBeenCalledWith(
+      "workflow-42",
+      "Existing workflow",
+      expect.objectContaining({
+        trigger: { action: "mail.received", params: {} },
+        body: { steps: [{ id: "node_4", reaction: "mail.reply", params: {} }] },
+      }),
+    );
+    expect(onBack).toHaveBeenCalledOnce();
   });
 });

@@ -679,6 +679,55 @@ button:disabled {
   color: #315d25;
 }
 
+.workflow-card-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.workflow-card-actions button {
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--surface0);
+  background: #fff;
+  color: #65697e;
+  font-size: 11px;
+}
+
+.workflow-card-actions .workflow-edit-button:hover:not(:disabled) {
+  border-color: #b6a275;
+  background: #fffaf1;
+  filter: none;
+}
+
+.workflow-card-actions .workflow-delete-button,
+.workflow-card-actions .workflow-delete-confirm {
+  border-color: #efcbd1;
+  background: #fff8f9;
+  color: #a42a43;
+}
+
+.workflow-card-actions .workflow-delete-button:hover:not(:disabled),
+.workflow-card-actions .workflow-delete-confirm:hover:not(:disabled) {
+  background: #fce8ec;
+  filter: none;
+}
+
+.workflow-card-actions .workflow-action-cancel {
+  border-color: transparent;
+  background: transparent;
+  color: #777a8e;
+}
+
+.workflow-delete-prompt {
+  color: #8d0927;
+  font-size: 10px;
+  font-weight: 600;
+}
+
 .workflow-add-button {
   width: 100%;
   min-height: 56px;
@@ -704,6 +753,16 @@ button:disabled {
 @media (max-width: 480px) {
   .workflow-card {
     align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .workflow-card-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .workflow-delete-prompt {
+    flex: 1;
   }
 }
 
@@ -1465,6 +1524,17 @@ button:disabled {
   color: #858899;
   font-size: 10px;
   line-height: 1.55;
+}
+
+.editor-load-error {
+  max-width: 420px;
+  margin: 12px 0;
+  padding: 12px;
+  border-left: 3px solid var(--red);
+  background: #fce8ec;
+  color: #8d0927;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .editor-toast {
