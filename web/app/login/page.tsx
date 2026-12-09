@@ -6,7 +6,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Status = "idle" | "submitting" | "success" | "error";
 type TouchedFields = { email?: boolean; password?: boolean };
 
-export default function Login() {
+interface LoginProps {
+  onSuccess?: () => void;
+}
+
+export default function Login({ onSuccess }: LoginProps = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -37,6 +41,7 @@ export default function Login() {
     try {
       await login(email, password);
       setStatus("success");
+      onSuccess?.();
     } catch (error: unknown) {
       console.error(error);
       setStatus("error");

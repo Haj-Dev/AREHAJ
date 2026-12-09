@@ -118,6 +118,7 @@ class _LoginPageState extends State<LoginPage> {
       }
       if (!mounted) return;
       setState(() => _status = LoginStatus.success);
+      Navigator.of(context).pushReplacementNamed('/dashboard');
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {

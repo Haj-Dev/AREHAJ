@@ -31,3 +31,18 @@ export const login = (email: string, password: string) =>
   api("/user/login", "POST", { email, password });
 export const logout = () => api("/user/logout", "POST");
 export const deleteMe = () => api("/user/delete_me", "DELETE");
+
+export interface WorkflowSummary {
+  id: string;
+  name: string;
+  enabled: boolean;
+  version: number;
+  trigger_action: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function listWorkflows(): Promise<WorkflowSummary[]> {
+  const response = await api("/workflows", "GET");
+  return (await response.json()) as WorkflowSummary[];
+}

@@ -12,6 +12,28 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class WorkflowSummary {
+  final String id;
+  final String name;
+  final bool enabled;
+  final int version;
+
+  const WorkflowSummary({
+    required this.id,
+    required this.name,
+    required this.enabled,
+    required this.version,
+  });
+
+  factory WorkflowSummary.fromJson(Map<String, dynamic> json) =>
+      WorkflowSummary(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        enabled: json['enabled'] as bool,
+        version: json['version'] as int,
+      );
+}
+
 class ApiClient extends http.BaseClient {
   ApiClient._();
   static final ApiClient instance = ApiClient._();
@@ -45,7 +67,7 @@ class ApiClient extends http.BaseClient {
     _serverUrl = s;
   }
 
-  String get baseUrl => '$serverUrl/api/v1/user';
+  String get baseUrl => '$serverUrl/api/v1';
 
   final http.Client _inner = http.Client();
   String? _cookie;
@@ -89,18 +111,33 @@ class ApiClient extends http.BaseClient {
   }
 
   Future<void> register(String email, String password) =>
-      _call('POST', '/register', {'email': email, 'password': password});
+      _call('POST', '/user/register', {'email': email, 'password': password});
 
   Future<void> login(String email, String password) =>
-      _call('POST', '/login', {'email': email, 'password': password});
+      _call('POST', '/user/login', {'email': email, 'password': password});
 
   Future<void> logout() async {
-    await _call('POST', '/logout');
+    await _call('POST', '/user/logout');
     _cookie = null;
   }
 
   Future<void> deleteMe() async {
-    await _call('DELETE', '/delete_me');
+    await _call('DELETE', '/user/delete_me');
     _cookie = null;
+  }
+
+  Future<List<WorkflowSummary>> listWorkflows() async {
+    final response = await _call('GET', '/workflows');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List<dynamic>) {
+      throw const FormatException('Expected a workflow list');
+    }
+
+    return decoded.map((item) {
+      if (item is! Map<String, dynamic>) {
+        throw const FormatException('Expected a workflow object');
+      }
+      return WorkflowSummary.fromJson(item);
+    }).toList(growable: false);
   }
 }
