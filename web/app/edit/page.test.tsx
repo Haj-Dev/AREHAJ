@@ -190,7 +190,7 @@ describe("EditWorkflow", () => {
             service: "mail",
             description: { en: "New email" },
             params: [],
-            outputs: [],
+            outputs: [{ key: "subject", type: "string", label: { en: "Subject" } }],
           },
         ],
         reactions: [
@@ -213,7 +213,23 @@ describe("EditWorkflow", () => {
         schema_version: 1,
         trigger: { action: "mail.received", params: {} },
         body: {
-          steps: [{ id: "node_4", reaction: "mail.reply", params: {} }],
+          steps: [],
+          branch: {
+            id: "node_4",
+            predicate: {
+              all: [
+                {
+                  left: { ref: "trigger.subject" },
+                  op: "equals",
+                  right: { literal: "urgent" },
+                },
+              ],
+            },
+            then: {
+              steps: [{ id: "node_5", reaction: "mail.reply", params: {} }],
+            },
+            else: { steps: [] },
+          },
         },
       },
     });
@@ -228,6 +244,7 @@ describe("EditWorkflow", () => {
     );
     expect(screen.getByRole("button", { name: /New email/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Send a reply/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Choose a path based on your data/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
@@ -237,7 +254,23 @@ describe("EditWorkflow", () => {
       "Existing workflow",
       expect.objectContaining({
         trigger: { action: "mail.received", params: {} },
-        body: { steps: [{ id: "node_4", reaction: "mail.reply", params: {} }] },
+        body: {
+          steps: [],
+          branch: expect.objectContaining({
+            id: "node_4",
+            predicate: {
+              all: [
+                {
+                  left: { ref: "trigger.subject" },
+                  op: "equals",
+                  right: { literal: "urgent" },
+                },
+              ],
+            },
+            then: { steps: [{ id: "node_5", reaction: "mail.reply", params: {} }] },
+            else: { steps: [] },
+          }),
+        },
       }),
     );
     expect(onBack).toHaveBeenCalledOnce();

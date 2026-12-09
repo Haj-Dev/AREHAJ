@@ -45,8 +45,11 @@ function hydrateWorkflow(
     throw new Error(`Trigger "${workflow.definition.trigger.action}" is unavailable.`);
   }
 
-  function hydrateSteps(sequence: WorkflowSequence): ReactionNode[] {
-    if (sequence.branch) {
+  function hydrateSteps(
+    sequence: WorkflowSequence,
+    allowBranch = false,
+  ): ReactionNode[] {
+    if (sequence.branch && !allowBranch) {
       throw new Error("This workflow contains nested conditions that the editor cannot edit yet.");
     }
     return sequence.steps.map((step) => {
@@ -65,7 +68,7 @@ function hydrateWorkflow(
     });
   }
 
-  const steps = hydrateSteps(workflow.definition.body);
+  const steps = hydrateSteps(workflow.definition.body, true);
   let condition: ConditionNode | null = null;
   const branch = workflow.definition.body.branch;
   if (branch) {
