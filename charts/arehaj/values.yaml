@@ -15,6 +15,7 @@ fullnameOverride: ""
 
 api:
   replicaCount: 2
+  existingSecret: ""
 
   image:
     repository: ghcr.io/haj-dev/arehaj/backend
