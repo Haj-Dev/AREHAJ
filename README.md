@@ -92,15 +92,40 @@ to use the defaults shown below.
 | `POSTGRES_USER` | Database user name; choose a name, for example `arehaj` |
 | `POSTGRES_PASSWORD` | Database password; choose a strong, unique password |
 | `POSTGRES_DB` | Database name; choose a name, for example `arehaj` |
-| `SECRET_BYTES` | Random key used to sign and encrypt cookies; generate it as shown below |
+| `SECRET_BYTES` | 64-character random key used to sign cookies; generate it as shown below |
 | `POSTGRES_TAG` | Optional PostgreSQL image tag; blank uses `19-alpine` |
 | `RELEASE_TAG` | Optional AREHAJ image tag; blank uses `latest` |
+| `GOOGLE_CLIENT_ID` | OAuth client ID from Google Cloud Console; see below |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret from the same Google Cloud OAuth client |
+| `GOOGLE_REDIRECT_URI` | OAuth callback URL; register this exact URL in Google Cloud Console |
+| `CONNECTION_ENCRYPTION_KEY` | Base64url key used to encrypt saved Google tokens; generate it as shown below |
 | `SMTP_HOST` | Gmail SMTP server; use `smtp.gmail.com` |
 | `SMTP_PORT` | Gmail SMTP port; use `587` for STARTTLS |
 | `SMTP_USERNAME` | Your full Gmail address, such as `name@gmail.com` |
 | `SMTP_PASSWORD` | A Google App Password; see instructions below |
 | `MAIL_FROM` | Sender address, normally the same Gmail address; for example `AREHAJ <name@gmail.com>` |
 | `PUBLIC_APP_URL` | Base URL used in verification links; local default is `http://localhost:8000` |
+
+#### Google OAuth credentials
+
+In [Google Cloud Console](https://console.cloud.google.com/), select or create a
+project and enable the Gmail API. Configure the OAuth consent screen, then
+create an OAuth client ID with application type **Web application**. Add the
+value of `GOOGLE_REDIRECT_URI` to **Authorized redirect URIs**. For local
+Compose development, keep the example value:
+`http://localhost:8080/api/v1/oauth/google/callback`. Copy the client ID and
+client secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a
+deployed site, set `GOOGLE_REDIRECT_URI` to the public HTTPS API callback URL
+and register that exact URL with Google.
+
+Generate the token-encryption key from 32 random bytes:
+
+```sh
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'
+```
+
+Put the output in `CONNECTION_ENCRYPTION_KEY`. Keep it private and backed up:
+changing it makes previously saved Google tokens unreadable.
 
 For Gmail, enable 2-Step Verification on your Google Account, then create an
 [App Password](https://myaccount.google.com/apppasswords). Put the generated
@@ -112,12 +137,14 @@ address as `SMTP_USERNAME`.
 Generate a suitable secret with:
 
 ```sh
-openssl rand -hex 64
+openssl rand -hex 32
 ```
 
-Paste the generated value as `SECRET_BYTES` in `.env`. For a deployed site,
-change `PUBLIC_APP_URL` to the public HTTPS URL where users open the app. Keep
-`.env` private; it is for local use and should not be committed.
+Paste the generated 64-character value as `SECRET_BYTES` in `.env`. Keep it
+stable across restarts and back it up; changing it invalidates existing login
+cookies. For a deployed site, change `PUBLIC_APP_URL` to the public HTTPS URL
+where users open the app. Keep `.env` private; it is for local use and should
+not be committed.
 
 ### Start
 
