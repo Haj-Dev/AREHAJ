@@ -126,6 +126,7 @@ pub fn routes(registry: Arc<Registry>, db: PgPool, cookie_key: Key) -> OpenApiRo
 
     OpenApiRouter::new()
         .routes(routes!(catalogue))
+        .routes(routes!(session))
         .routes(routes!(list_connections))
         .routes(routes!(validate_workflow))
         .routes(routes!(list_workflows, create_workflow))
@@ -149,6 +150,24 @@ async fn catalogue(State(state): State<ApiState>) -> Json<Value> {
         "catalogue_version": "2026-12-07.1",
         "services": state.registry.service_catalogue()
     }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/session",
+    tag = "user",
+    responses(
+        (status = 204, description = "The login cookie belongs to an existing user"),
+        (status = 401, description = "Missing or invalid login cookie, or unknown user; `errors` is empty", body = ValidationResponse),
+        (status = 500, description = "Database failure", body = ValidationResponse)
+    )
+)]
+async fn session(
+    State(state): State<ApiState>,
+    jar: PrivateCookieJar,
+) -> Result<StatusCode, ApiError> {
+    require_user(&state, &jar).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -206,8 +225,9 @@ async fn validate_workflow(
     jar: PrivateCookieJar,
     Json(payload): Json<Value>,
 ) -> (StatusCode, Json<ValidationResponse>) {
-    let Some(user_id) = cookie_user_id(&jar) else {
-        return empty_error(StatusCode::UNAUTHORIZED);
+    let user_id = match require_user(&state, &jar).await {
+        Ok(user_id) => user_id,
+        Err(error) => return error,
     };
     match compile_for_user(&state, user_id, payload, "").await {
         Ok(_) => (
@@ -646,6 +666,23 @@ mod tests {
             .await;
 
         assert_eq!(response.status(), StatusCode::OK);
+        server.stop();
+    }
+
+    #[tokio::test]
+    async fn get_session_rejects_a_missing_login_cookie() {
+        let server = spawn_test_server().await;
+        let response = server
+            .send(
+                "GET",
+                "/session",
+                reqwest::Client::new().get(server.url("/session")),
+            )
+            .await;
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body, json!({ "errors": [] }));
         server.stop();
     }
 

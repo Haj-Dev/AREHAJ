@@ -1,6 +1,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getWorkflowCatalogue, listConnections, listWorkflows } from "../lib/api";
+import {
+  getWorkflowCatalogue,
+  listConnections,
+  listWorkflows,
+} from "../lib/api";
 import Dashboard from "./page";
 
 vi.mock("../lib/api", () => ({
@@ -57,7 +61,11 @@ describe("Dashboard", () => {
       {
         id: "gmail",
         name: { en: "Gmail" },
-        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        auth: {
+          kind: "oauth2",
+          provider: "google",
+          scopes: ["gmail.readonly"],
+        },
         actions: [],
         reactions: [],
       },
@@ -85,7 +93,11 @@ describe("Dashboard", () => {
       {
         id: "gmail",
         name: { en: "Gmail" },
-        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        auth: {
+          kind: "oauth2",
+          provider: "google",
+          scopes: ["gmail.readonly"],
+        },
         actions: [],
         reactions: [],
       },

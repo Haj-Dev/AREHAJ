@@ -31,6 +31,7 @@ export const login = (email: string, password: string) =>
   api("/user/login", "POST", { email, password });
 export const logout = () => api("/user/logout", "POST");
 export const deleteMe = () => api("/user/delete_me", "DELETE");
+export const getSession = () => api("/session", "GET");
 
 export interface WorkflowSummary {
   id: string;
@@ -70,7 +71,19 @@ export interface WorkflowSequence {
     predicate: {
       all: Array<{
         left: { ref: string };
-        op: "equals" | "not_equals" | "contains" | "not_contains" | "starts_with" | "ends_with" | "gt" | "gte" | "lt" | "lte" | "is_empty" | "is_not_empty";
+        op:
+          | "equals"
+          | "not_equals"
+          | "contains"
+          | "not_contains"
+          | "starts_with"
+          | "ends_with"
+          | "gt"
+          | "gte"
+          | "lt"
+          | "lte"
+          | "is_empty"
+          | "is_not_empty";
         right?: { literal: string | number | boolean };
       }>;
     };
@@ -98,7 +111,10 @@ export interface WorkflowNodeDescriptor {
 export interface WorkflowService {
   id: string;
   name: Record<string, string>;
-  auth: { kind: "none" } | { kind: "oauth2"; provider: string; scopes: string[] } | { kind: "api_key" };
+  auth:
+    | { kind: "none" }
+    | { kind: "oauth2"; provider: string; scopes: string[] }
+    | { kind: "api_key" };
   actions: WorkflowNodeDescriptor[];
   reactions: WorkflowNodeDescriptor[];
 }

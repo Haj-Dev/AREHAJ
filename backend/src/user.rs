@@ -6,6 +6,7 @@ use argon2::{
 use axum::{
     extract::{Query, State},
     http::StatusCode,
+    response::{Html, IntoResponse, Response},
     Json,
 };
 use axum_extra::extract::cookie::{Cookie, Key, PrivateCookieJar, SameSite};
@@ -159,8 +160,7 @@ pub async fn register(
         ("token" = String, Query, description = "Verification token sent by email")
     ),
     responses(
-        (status = 200, description = "Email verified", body = Value,
-            example = json!({ "message": "Email verified successfully!" })),
+        (status = 200, description = "Email verified; page attempts to close", body = String, content_type = "text/html"),
         (status = 400, description = "`email` or `token` is missing or empty", body = String, content_type = "text/plain"),
         (status = 401, description = "Token does not match", body = String, content_type = "text/plain"),
         (status = 404, description = "No account with this email", body = String, content_type = "text/plain"),
@@ -170,7 +170,7 @@ pub async fn register(
 pub async fn verify_email(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
-) -> Result<Json<Value>, (StatusCode, String)> {
+) -> Result<Response, (StatusCode, String)> {
     let email = q.get("email").map(|n| n.trim()).filter(|n| !n.is_empty());
 
     if email.is_none() {
@@ -210,7 +210,13 @@ pub async fn verify_email(
         .execute(&state.db)
         .await
     {
-        Ok(_) => Ok(Json(json!({ "message": "Email verified successfully!" }))),
+        Ok(_) => Ok(Html(
+            "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Email verified</title>\
+             <body><main><h1>Email verified</h1><p>Your account is ready. This tab will close automatically when allowed; you can close it manually otherwise.</p></main>\
+             <script>window.close();</script></body></html>"
+                .to_owned(),
+        )
+        .into_response()),
         Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
     }
 }
