@@ -92,7 +92,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _workflows.length,
-      separatorBuilder: (_context, _index) => const SizedBox(height: 8),
+      separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final workflow = _workflows[index];
         return Card(
