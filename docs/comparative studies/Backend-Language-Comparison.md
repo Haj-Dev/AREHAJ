@@ -235,17 +235,19 @@ async function getUserHandler(req, res) {
 | Consideration             | Rust       | Go         | Python     | Java       | Node.js    |
 | ------------------------- | ---------- | ---------- | ---------- | ---------- | ---------- |
 | Security-critical service | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐       | ⭐⭐⭐⭐⭐ | ⭐⭐       |
-| High-throughput API       | ⭐⭐⭐⭐   | ⭐⭐⭐⭐   | ⭐⭐⭐     | ⭐⭐⭐⭐   | ⭐⭐⭐     |
+| High-throughput API       | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐   | ⭐⭐⭐     | ⭐⭐⭐⭐   | ⭐⭐⭐     |
 | Data science integration  | ⭐⭐⭐⭐   | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐       |
 | Enterprise adoption       | ⭐⭐⭐     | ⭐⭐⭐     | ⭐⭐       | ⭐⭐⭐⭐⭐ | ⭐⭐       |
 | Microservices deployment  | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Team onboarding time      | ⭐⭐⭐     | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐⭐⭐   |
+| Team onboarding time      | ⭐⭐⭐⭐   | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐⭐⭐   |
+
+The team onboarding time depends on studies of how it generally goes but is also biased by the team's experience.
 
 final score:
 
 | Rust | Go  | Python | Java | Node.js |
 | ---- | --- | ------ | ---- | ------- |
-| 90   | 83  | 74     | 83   | 68      |
+| 91   | 83  | 74     | 83   | 68      |
 
 Rust is thus the best pick for out usecase.
 
