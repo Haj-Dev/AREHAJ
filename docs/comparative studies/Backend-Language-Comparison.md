@@ -223,14 +223,33 @@ async function getUserHandler(req, res) {
 
 ## Production Readiness Matrix
 
-| Consideration             | Rust       | Go         | Python     | Java         | Node.js    |
-| ------------------------- | ---------- | ---------- | ---------- | ------------ | ---------- |
-| Security-critical service | ✅⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐       | ✅⭐⭐⭐⭐⭐ | ⭐⭐       |
-| High-throughput API       | ✅⭐⭐⭐⭐ | ⭐⭐⭐⭐   | ⭐⭐⭐     | ⭐⭐⭐       | ⭐⭐⭐     |
-| Data science integration  | ⭐⭐       | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐       | ⭐⭐       |
-| Enterprise adoption       | ⭐⭐⭐     | ⭐⭐⭐     | ⭐⭐       | ✅⭐⭐⭐⭐⭐ | ⭐⭐       |
-| Microservices deployment  | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐   | ⭐⭐⭐⭐   |
-| Team onboarding time      | ⭐⭐       | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐       | ⭐⭐⭐⭐⭐ |
+| criteria                  | criteria weight |
+| ------------------------- | --------------- |
+| Security-critical service | 4               |
+| High-throughput API       | 3               |
+| Data science integration  | 2               |
+| Enterprise adoption       | 1               |
+| Microservices deployment  | 5               |
+| Team onboarding time      | 5               |
+
+| Consideration             | Rust       | Go         | Python     | Java       | Node.js    |
+| ------------------------- | ---------- | ---------- | ---------- | ---------- | ---------- |
+| Security-critical service | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐       | ⭐⭐⭐⭐⭐ | ⭐⭐       |
+| High-throughput API       | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐   | ⭐⭐⭐     | ⭐⭐⭐⭐   | ⭐⭐⭐     |
+| Data science integration  | ⭐⭐⭐⭐   | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐       |
+| Enterprise adoption       | ⭐⭐⭐     | ⭐⭐⭐     | ⭐⭐       | ⭐⭐⭐⭐⭐ | ⭐⭐       |
+| Microservices deployment  | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
+| Team onboarding time      | ⭐⭐⭐⭐   | ⭐⭐⭐⭐   | ⭐⭐⭐⭐⭐ | ⭐⭐⭐     | ⭐⭐⭐⭐   |
+
+The team onboarding time depends on studies of how it generally goes but is also biased by the team's experience.
+
+final score:
+
+| Rust | Go  | Python | Java | Node.js |
+| ---- | --- | ------ | ---- | ------- |
+| 91   | 83  | 74     | 83   | 68      |
+
+Rust is thus the best pick for out usecase.
 
 ---
 
