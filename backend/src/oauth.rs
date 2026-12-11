@@ -1,3 +1,5 @@
+use crate::workflow::Credentials;
+use anyhow::Context;
 use axum::{
     extract::{FromRef, Query, State},
     http::StatusCode,
@@ -17,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{postgres::PgPool, Row};
-use std::env;
+use std::{collections::HashMap, env};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
@@ -132,6 +134,118 @@ impl TokenCipher {
             )
             .map_err(|_| anyhow::anyhow!("token decryption failed"))?;
         String::from_utf8(plaintext).map_err(Into::into)
+    }
+}
+
+#[derive(Clone)]
+pub struct CredentialVault {
+    db: PgPool,
+    client: reqwest::Client,
+    config: GoogleOAuthConfig,
+    cipher: TokenCipher,
+}
+
+impl CredentialVault {
+    pub fn new(db: PgPool, config: GoogleOAuthConfig, cipher: TokenCipher) -> Self {
+        Self {
+            db,
+            client: reqwest::Client::new(),
+            config,
+            cipher,
+        }
+    }
+
+    pub async fn load_for_user(
+        &self,
+        user_id: i32,
+        connection_ids: &[Uuid],
+    ) -> anyhow::Result<HashMap<Uuid, Credentials>> {
+        let rows = sqlx::query(
+            "SELECT id, access_token, refresh_token, expires_at \
+               FROM connections \
+              WHERE user_id = $1 AND id = ANY($2) AND status = 'active'",
+        )
+        .bind(user_id)
+        .bind(connection_ids)
+        .fetch_all(&self.db)
+        .await?;
+        let mut credentials = HashMap::with_capacity(rows.len());
+        for row in rows {
+            let id: Uuid = row.try_get("id")?;
+            let encrypted_access: Vec<u8> = row.try_get("access_token")?;
+            let encrypted_refresh: Option<Vec<u8>> = row.try_get("refresh_token")?;
+            let expires_at: Option<chrono::DateTime<Utc>> = row.try_get("expires_at")?;
+            let mut access_token = self
+                .cipher
+                .decrypt(&encrypted_access, b"gmail-access-token")
+                .context("connection access token could not be decrypted")?;
+            let refresh_token = encrypted_refresh
+                .as_deref()
+                .map(|token| self.cipher.decrypt(token, b"gmail-refresh-token"))
+                .transpose()
+                .context("connection refresh token could not be decrypted")?;
+
+            if expires_at.is_some_and(|expiry| expiry <= Utc::now() + chrono::Duration::seconds(60))
+            {
+                let Some(refresh_token_value) = refresh_token.as_deref() else {
+                    sqlx::query("UPDATE connections SET status = 'needs_reauth' WHERE id = $1")
+                        .bind(id)
+                        .execute(&self.db)
+                        .await?;
+                    anyhow::bail!("connection requires reauthorization");
+                };
+                let response = self
+                    .client
+                    .post(GOOGLE_TOKEN_URL)
+                    .form(&[
+                        ("client_id", self.config.client_id.as_str()),
+                        ("client_secret", self.config.client_secret.as_str()),
+                        ("refresh_token", refresh_token_value),
+                        ("grant_type", "refresh_token"),
+                    ])
+                    .send()
+                    .await
+                    .context("Google token refresh request failed")?;
+                if !response.status().is_success() {
+                    if matches!(
+                        response.status(),
+                        reqwest::StatusCode::BAD_REQUEST | reqwest::StatusCode::UNAUTHORIZED
+                    ) {
+                        sqlx::query("UPDATE connections SET status = 'needs_reauth' WHERE id = $1")
+                            .bind(id)
+                            .execute(&self.db)
+                            .await?;
+                        anyhow::bail!("connection requires reauthorization");
+                    }
+                    anyhow::bail!("Google token refresh failed");
+                }
+                let refreshed: GoogleTokenResponse = response
+                    .json()
+                    .await
+                    .context("Google token refresh response was invalid")?;
+                access_token = refreshed.access_token;
+                let encrypted = self.cipher.encrypt(&access_token, b"gmail-access-token")?;
+                let expires_in = i64::try_from(refreshed.expires_in)?;
+                sqlx::query(
+                    "UPDATE connections SET access_token = $2, expires_at = $3 \
+                      WHERE id = $1 AND user_id = $4",
+                )
+                .bind(id)
+                .bind(encrypted)
+                .bind(Utc::now() + chrono::Duration::seconds(expires_in))
+                .bind(user_id)
+                .execute(&self.db)
+                .await?;
+            }
+            credentials.insert(
+                id,
+                Credentials {
+                    access_token,
+                    refresh_token,
+                },
+            );
+        }
+        Ok(credentials)
     }
 }
 

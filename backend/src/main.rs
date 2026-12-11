@@ -44,9 +44,16 @@ async fn main() -> anyhow::Result<()> {
 
     let mut registry = backend::workflow::Registry::default();
     backend::connectors::gmail::register(&mut registry).map_err(anyhow::Error::msg)?;
+    let registry = Arc::new(registry);
+    backend::runner::start(
+        db.clone(),
+        registry.clone(),
+        oauth_config.clone(),
+        token_cipher.clone(),
+    )?;
     let oauth_routes =
         backend::oauth::routes(db.clone(), cookie_key.clone(), oauth_config, token_cipher);
-    let workflow_routes = backend::api::routes(Arc::new(registry), db.clone(), cookie_key.clone());
+    let workflow_routes = backend::api::routes(registry, db.clone(), cookie_key.clone());
 
     let app_routes = OpenApiRouter::new()
         .routes(routes!(user::register))
