@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  deleteWorkflow,
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
@@ -20,22 +21,28 @@ function providerName(provider: string) {
 
 export default function Dashboard({
   onCreateWorkflow,
+  onEditWorkflow,
 }: {
   onCreateWorkflow?: () => void;
+  onEditWorkflow?: (workflowId: string) => void;
 }) {
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [updatingWorkflows, setUpdatingWorkflows] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [workflowUpdateError, setWorkflowUpdateError] = useState("");
   const [services, setServices] = useState<WorkflowService[]>([]);
   const [connections, setConnections] = useState<WorkflowConnection[]>([]);
   const [servicesLoading, setServicesLoading] = useState(true);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   const [servicesError, setServicesError] = useState("");
   const [connectionsError, setConnectionsError] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingWorkflowId, setDeletingWorkflowId] = useState<string | null>(
+    null,
+  );
+  const [workflowActionError, setWorkflowActionError] = useState("");
+  const [updatingWorkflows, setUpdatingWorkflows] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const refreshConnections = useCallback(async () => {
     setConnectionsLoading(true);
@@ -137,7 +144,7 @@ export default function Dashboard({
 
   async function toggleWorkflow(workflow: WorkflowSummary) {
     const enabled = !workflow.enabled;
-    setWorkflowUpdateError("");
+    setWorkflowActionError("");
     setUpdatingWorkflows((current) => new Set(current).add(workflow.id));
     try {
       await setWorkflowEnabled(workflow.id, enabled);
@@ -148,7 +155,7 @@ export default function Dashboard({
       );
     } catch (reason: unknown) {
       console.error(reason);
-      setWorkflowUpdateError(
+      setWorkflowActionError(
         reason instanceof Error && reason.message
           ? reason.message
           : `Couldn't ${enabled ? "enable" : "disable"} "${workflow.name}". Please try again.`,
@@ -159,6 +166,27 @@ export default function Dashboard({
         next.delete(workflow.id);
         return next;
       });
+    }
+  }
+
+  async function removeWorkflow(workflow: WorkflowSummary) {
+    setWorkflowActionError("");
+    setDeletingWorkflowId(workflow.id);
+    try {
+      await deleteWorkflow(workflow.id);
+      setWorkflows((current) =>
+        current.filter((item) => item.id !== workflow.id),
+      );
+      setConfirmDeleteId(null);
+    } catch (reason: unknown) {
+      console.error(reason);
+      setWorkflowActionError(
+        reason instanceof Error && reason.message
+          ? reason.message
+          : `Couldn't delete "${workflow.name}". Please try again.`,
+      );
+    } finally {
+      setDeletingWorkflowId(null);
     }
   }
 
@@ -326,12 +354,12 @@ export default function Dashboard({
               <h2 id="workflow-section-title">Your workflows</h2>
               <span>{workflows.length}</span>
             </div>
+            {workflowActionError && (
+              <p className="dashboard-message dashboard-error" role="alert">
+                {workflowActionError}
+              </p>
+            )}
             <div className="workflow-list" aria-live="polite">
-              {workflowUpdateError && (
-                <p className="dashboard-message dashboard-error" role="alert">
-                  {workflowUpdateError}
-                </p>
-              )}
               {loading && (
                 <p className="dashboard-message">Loading workflows…</p>
               )}
@@ -358,20 +386,72 @@ export default function Dashboard({
                     >
                       {workflow.enabled ? "Active" : "Disabled"}
                     </span>
-                    <button
-                      type="button"
-                      className="workflow-toggle"
-                      aria-label={`Toggle ${workflow.name}`}
-                      aria-pressed={workflow.enabled}
-                      disabled={updatingWorkflows.has(workflow.id)}
-                      onClick={() => void toggleWorkflow(workflow)}
-                    >
-                      {updatingWorkflows.has(workflow.id)
-                        ? "Updating…"
-                        : workflow.enabled
-                          ? "Disable"
-                          : "Enable"}
-                    </button>
+                    <div className="workflow-card-actions">
+                      {confirmDeleteId === workflow.id ? (
+                        <>
+                          <span className="workflow-delete-prompt">
+                            Delete this workflow?
+                          </span>
+                          <button
+                            type="button"
+                            className="workflow-delete-confirm"
+                            onClick={() => void removeWorkflow(workflow)}
+                            disabled={deletingWorkflowId === workflow.id}
+                          >
+                            {deletingWorkflowId === workflow.id
+                              ? "Deleting…"
+                              : "Confirm delete"}
+                          </button>
+                          <button
+                            type="button"
+                            className="workflow-action-cancel"
+                            onClick={() => setConfirmDeleteId(null)}
+                            disabled={deletingWorkflowId === workflow.id}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="workflow-toggle"
+                            aria-label={`Toggle ${workflow.name}`}
+                            aria-pressed={workflow.enabled}
+                            disabled={updatingWorkflows.has(workflow.id)}
+                            onClick={() => void toggleWorkflow(workflow)}
+                          >
+                            {updatingWorkflows.has(workflow.id)
+                              ? "Updating…"
+                              : workflow.enabled
+                                ? "Disable"
+                                : "Enable"}
+                          </button>
+                          <button
+                            type="button"
+                            className="workflow-edit-button"
+                            aria-label={`Edit ${workflow.name}`}
+                            onClick={() =>
+                              onEditWorkflow
+                                ? onEditWorkflow(workflow.id)
+                                : window.location.assign(
+                                    `/edit/${encodeURIComponent(workflow.id)}`,
+                                  )
+                            }
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="workflow-delete-button"
+                            aria-label={`Delete ${workflow.name}`}
+                            onClick={() => setConfirmDeleteId(workflow.id)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </article>
                 ))}
             </div>

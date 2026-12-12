@@ -2,11 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createWorkflow,
   getWorkflowCatalogue,
+  getWorkflow,
   listConnections,
+  updateWorkflow,
   type WorkflowConnection,
   type WorkflowDefinition,
   type WorkflowNodeDescriptor,
+  type WorkflowOperator,
+  type WorkflowSequence,
   type WorkflowService,
+  type WorkflowView,
 } from "../lib/api";
 
 type NodeKind = "action" | "reaction" | "condition";
@@ -19,19 +24,7 @@ type ReactionNode = {
 type ConditionNode = {
   id: string;
   outputRef: string;
-  operator:
-    | "equals"
-    | "not_equals"
-    | "contains"
-    | "not_contains"
-    | "starts_with"
-    | "ends_with"
-    | "gt"
-    | "gte"
-    | "lt"
-    | "lte"
-    | "is_empty"
-    | "is_not_empty";
+  operator: WorkflowOperator;
   value: string;
   then: ReactionNode[];
   otherwise: ReactionNode[];
@@ -44,7 +37,111 @@ function localizedText(
   return values?.en ?? values?.fr ?? Object.values(values ?? {})[0] ?? fallback;
 }
 
-export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
+function hydrateWorkflow(workflow: WorkflowView, services: WorkflowService[]) {
+  const action = services
+    .flatMap((service) => service.actions)
+    .find((item) => item.id === workflow.definition.trigger.action);
+  if (!action) {
+    throw new Error(
+      `Trigger "${workflow.definition.trigger.action}" is unavailable.`,
+    );
+  }
+
+  function hydrateSteps(
+    sequence: WorkflowSequence,
+    allowBranch = false,
+  ): ReactionNode[] {
+    if (sequence.branch && !allowBranch) {
+      throw new Error(
+        "This workflow contains nested conditions that the editor cannot edit yet.",
+      );
+    }
+    return sequence.steps.map((step) => {
+      const descriptor = services
+        .flatMap((service) => service.reactions)
+        .find((item) => item.id === step.reaction);
+      if (!descriptor) {
+        throw new Error(`Action "${step.reaction}" is unavailable.`);
+      }
+      return {
+        id: step.id,
+        descriptor,
+        params: step.params,
+        connectionId: step.connection_id ?? "",
+      };
+    });
+  }
+
+  const steps = hydrateSteps(workflow.definition.body, true);
+  let condition: ConditionNode | null = null;
+  const branch = workflow.definition.body.branch;
+  if (branch) {
+    const clauses =
+      "all" in branch.predicate ? branch.predicate.all : branch.predicate.any;
+    if (clauses.length !== 1) {
+      throw new Error(
+        "This workflow condition has multiple rules that the editor cannot edit yet.",
+      );
+    }
+    const [clause] = clauses;
+    if (!("ref" in clause.left)) {
+      throw new Error(
+        "This workflow condition uses a literal field that the editor cannot edit yet.",
+      );
+    }
+    let value = "";
+    if (clause.right) {
+      if (!("literal" in clause.right)) {
+        throw new Error(
+          "This workflow condition uses a field comparison that the editor cannot edit yet.",
+        );
+      }
+      value = String(clause.right.literal ?? "");
+    }
+    condition = {
+      id: branch.id,
+      outputRef: clause.left.ref,
+      operator: clause.op,
+      value,
+      then: hydrateSteps(branch.then),
+      otherwise: hydrateSteps(branch.else),
+    };
+  }
+
+  const nodeIds = [
+    ...steps.map((step) => step.id),
+    ...(condition
+      ? [
+          condition.id,
+          ...condition.then.map((step) => step.id),
+          ...condition.otherwise.map((step) => step.id),
+        ]
+      : []),
+  ];
+  const nextId =
+    nodeIds.reduce((max, id) => {
+      const match = id.match(/^node_(\d+)$/);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0) + 1;
+
+  return {
+    name: workflow.name,
+    trigger: action,
+    triggerParams: workflow.definition.trigger.params,
+    triggerConnection: workflow.definition.trigger.connection_id ?? "",
+    steps,
+    condition,
+    nextId,
+  };
+}
+
+export default function EditWorkflow({
+  onBack,
+  workflowId,
+}: {
+  onBack?: () => void;
+  workflowId?: string;
+}) {
   const [services, setServices] = useState<WorkflowService[]>([]);
   const [connections, setConnections] = useState<WorkflowConnection[]>([]);
   const [catalogueError, setCatalogueError] = useState("");
@@ -66,6 +163,8 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
   const [nextId, setNextId] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [workflowLoading, setWorkflowLoading] = useState(Boolean(workflowId));
+  const [workflowLoadError, setWorkflowLoadError] = useState("");
 
   const applyConnections = useCallback(
     (nextConnections: WorkflowConnection[]) => {
@@ -100,20 +199,54 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
 
   useEffect(() => {
     let active = true;
-    getWorkflowCatalogue()
-      .then((catalogue) => {
-        if (active) setServices(catalogue);
-      })
-      .catch((reason: unknown) => {
+
+    async function loadEditor() {
+      try {
+        const catalogue = await getWorkflowCatalogue();
+        if (!active) return;
+        setServices(catalogue);
+        if (!workflowId) return;
+
+        const workflow = await getWorkflow(workflowId);
+        if (!active) return;
+        const hydrated = hydrateWorkflow(workflow, catalogue);
+        setName(hydrated.name);
+        setTrigger(hydrated.trigger);
+        setTriggerParams(hydrated.triggerParams);
+        setTriggerConnection(hydrated.triggerConnection);
+        setSteps(hydrated.steps);
+        setCondition(hydrated.condition);
+        setNextId(hydrated.nextId);
+      } catch (reason: unknown) {
         console.error(reason);
         if (active) {
-          setCatalogueError(
-            reason instanceof Error
-              ? reason.message
-              : "Couldn't load workflow blocks.",
-          );
+          if (workflowId) {
+            setWorkflowLoadError(
+              reason instanceof Error
+                ? reason.message
+                : "Couldn't load this workflow.",
+            );
+          } else {
+            setCatalogueError(
+              reason instanceof Error
+                ? reason.message
+                : "Couldn't load workflow blocks.",
+            );
+          }
         }
-      });
+      } finally {
+        if (active) setWorkflowLoading(false);
+      }
+    }
+
+    void loadEditor();
+    return () => {
+      active = false;
+    };
+  }, [workflowId]);
+
+  useEffect(() => {
+    let active = true;
     const loadConnections = () => {
       void listConnections()
         .then((userConnections) => {
@@ -340,6 +473,50 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
     );
   }
 
+  function deleteSelectedNode() {
+    if (selected === "trigger") {
+      setTrigger(null);
+      setTriggerParams({});
+      setTriggerConnection("");
+      setCondition((current) =>
+        current?.outputRef.startsWith("trigger.")
+          ? { ...current, outputRef: "" }
+          : current,
+      );
+      setSelected("");
+      return;
+    }
+
+    if (condition && selected === condition.id) {
+      setCondition(null);
+      setActiveBranch("main");
+      setSelected("");
+      return;
+    }
+
+    const nodeToDelete = [
+      ...steps,
+      ...(condition?.then ?? []),
+      ...(condition?.otherwise ?? []),
+    ].find((node) => node.id === selected);
+    if (!nodeToDelete) return;
+
+    setSteps((current) => current.filter((node) => node.id !== selected));
+    setCondition((current) =>
+      current
+        ? {
+            ...current,
+            outputRef: current.outputRef.startsWith(`${selected}.`)
+              ? ""
+              : current.outputRef,
+            then: current.then.filter((node) => node.id !== selected),
+            otherwise: current.otherwise.filter((node) => node.id !== selected),
+          }
+        : current,
+    );
+    setSelected("");
+  }
+
   function definition(): WorkflowDefinition {
     const makeSteps = (nodes: ReactionNode[]) =>
       nodes.map((node) => ({
@@ -395,6 +572,7 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
   async function saveWorkflow(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    if (workflowLoading || workflowLoadError) return;
     if (!trigger) {
       setError("Choose a trigger from the menu before saving.");
       return;
@@ -477,7 +655,11 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
     }
     setSaving(true);
     try {
-      await createWorkflow(name.trim(), definition());
+      if (workflowId) {
+        await updateWorkflow(workflowId, name.trim(), definition());
+      } else {
+        await createWorkflow(name.trim(), definition());
+      }
       onBack?.();
       if (!onBack) window.location.assign("/dashboard");
     } catch (reason: unknown) {
@@ -555,7 +737,7 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
         </button>
         <div className="editor-header-center">
           <span className="editor-brand-mark">A</span>
-          <span>WORKFLOW BUILDER</span>
+          <span>{workflowId ? "EDIT WORKFLOW" : "WORKFLOW BUILDER"}</span>
         </div>
         <form className="editor-header-actions" onSubmit={saveWorkflow}>
           <button
@@ -565,8 +747,12 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
           >
             Cancel
           </button>
-          <button type="submit" className="editor-save" disabled={saving}>
-            {saving ? "Saving…" : "Save workflow"}
+          <button
+            type="submit"
+            className="editor-save"
+            disabled={saving || workflowLoading || Boolean(workflowLoadError)}
+          >
+            {saving ? "Saving…" : workflowId ? "Save changes" : "Save workflow"}
           </button>
         </form>
       </header>
@@ -575,7 +761,9 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
         <section className="editor-workspace" aria-label="Workflow canvas">
           <div className="editor-canvas-heading">
             <div>
-              <p className="editor-eyebrow">YOUR WORKFLOW</p>
+              <p className="editor-eyebrow">
+                {workflowId ? "EDIT YOUR WORKFLOW" : "YOUR WORKFLOW"}
+              </p>
               <input
                 className="editor-name"
                 aria-label="Workflow name"
@@ -595,6 +783,14 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
           <div className="editor-canvas">
             <div className="editor-grid" aria-hidden="true" />
             <div className="editor-flow">
+              {workflowLoading && (
+                <p className="editor-note">Loading workflow…</p>
+              )}
+              {workflowLoadError && (
+                <p className="editor-load-error" role="alert">
+                  {workflowLoadError}
+                </p>
+              )}
               <button
                 type="button"
                 className={`editor-node editor-trigger ${selected === "trigger" ? "is-selected" : ""}`}
@@ -705,6 +901,16 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
               </div>
               <p className="editor-inspector-service">
                 Choose a field and the value it should match.
+              </p>
+              <button
+                type="button"
+                className="editor-delete-button"
+                onClick={deleteSelectedNode}
+              >
+                Delete condition
+              </button>
+              <p className="editor-delete-help">
+                This also removes actions inside its branches.
               </p>
               <label className="editor-field">
                 Field
@@ -818,6 +1024,13 @@ export default function EditWorkflow({ onBack }: { onBack?: () => void }) {
                 {selectedNode.service} ·{" "}
                 {selected === "trigger" ? "Trigger" : "Action"}
               </p>
+              <button
+                type="button"
+                className="editor-delete-button"
+                onClick={deleteSelectedNode}
+              >
+                {selected === "trigger" ? "Delete trigger" : "Delete action"}
+              </button>
               {getConnectionsFor(selectedNode.service).length > 0 && (
                 <label className="editor-field">
                   Connected account

@@ -7,10 +7,14 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createWorkflow,
+  deleteWorkflow,
+  getWorkflow,
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
   login,
+  updateWorkflow,
 } from "./lib/api";
 import Router from "./Router";
 
@@ -20,6 +24,9 @@ vi.mock("./lib/api", () => ({
   getWorkflowCatalogue: vi.fn(),
   listConnections: vi.fn(),
   createWorkflow: vi.fn(),
+  getWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
 }));
 
 describe("Router", () => {
@@ -65,5 +72,61 @@ describe("Router", () => {
     expect(
       await screen.findByRole("heading", { name: "Add a step" }),
     ).toBeInTheDocument();
+  });
+
+  it("opens the selected workflow in edit mode from the dashboard", async () => {
+    vi.mocked(listWorkflows).mockResolvedValue([
+      {
+        id: "workflow-42",
+        name: "Existing workflow",
+        enabled: false,
+        version: 1,
+        trigger_action: "mail.received",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      },
+    ]);
+    vi.mocked(getWorkflowCatalogue).mockResolvedValue([
+      {
+        id: "mail",
+        name: { en: "Mail" },
+        auth: { kind: "none" },
+        actions: [
+          {
+            id: "mail.received",
+            service: "mail",
+            description: { en: "New email" },
+            params: [],
+          },
+        ],
+        reactions: [],
+      },
+    ]);
+    vi.mocked(listConnections).mockResolvedValue([]);
+    vi.mocked(getWorkflow).mockResolvedValue({
+      id: "workflow-42",
+      name: "Existing workflow",
+      enabled: false,
+      version: 1,
+      definition: {
+        schema_version: 1,
+        trigger: { action: "mail.received", params: {} },
+        body: { steps: [] },
+      },
+    });
+    window.history.replaceState({}, "", "/dashboard");
+
+    render(<Router />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit Existing workflow" }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Save changes" }),
+    ).toBeInTheDocument();
+    expect(getWorkflow).toHaveBeenCalledWith("workflow-42");
+    expect(createWorkflow).not.toHaveBeenCalled();
+    expect(updateWorkflow).not.toHaveBeenCalled();
+    expect(deleteWorkflow).not.toHaveBeenCalled();
   });
 });
