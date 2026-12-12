@@ -23,7 +23,9 @@ export default function Router() {
     return (
       <Dashboard
         onCreateWorkflow={() => navigate("/edit")}
-        onEditWorkflow={(workflowId) => navigate(`/edit/${encodeURIComponent(workflowId)}`)}
+        onEditWorkflow={(workflowId) =>
+          navigate(`/edit/${encodeURIComponent(workflowId)}`)
+        }
       />
     );
   }

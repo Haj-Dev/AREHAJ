@@ -1,10 +1,17 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deleteWorkflow,
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
+  setWorkflowEnabled,
 } from "../lib/api";
 import Dashboard from "./page";
 
@@ -13,6 +20,7 @@ vi.mock("../lib/api", () => ({
   deleteWorkflow: vi.fn(),
   listConnections: vi.fn(),
   listWorkflows: vi.fn(),
+  setWorkflowEnabled: vi.fn(),
 }));
 
 describe("Dashboard", () => {
@@ -20,6 +28,7 @@ describe("Dashboard", () => {
     vi.mocked(getWorkflowCatalogue).mockResolvedValue([]);
     vi.mocked(listConnections).mockResolvedValue([]);
     vi.mocked(deleteWorkflow).mockResolvedValue();
+    vi.mocked(setWorkflowEnabled).mockResolvedValue();
   });
 
   afterEach(() => {
@@ -79,13 +88,72 @@ describe("Dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Inbox triage" }));
     expect(onEditWorkflow).toHaveBeenCalledWith("workflow-1");
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete Inbox triage" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Inbox triage" }),
+    );
     expect(screen.getByText("Delete this workflow?")).toBeInTheDocument();
     expect(deleteWorkflow).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
-    await waitFor(() => expect(deleteWorkflow).toHaveBeenCalledWith("workflow-1"));
-    expect(screen.queryByRole("heading", { name: "Inbox triage" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(deleteWorkflow).toHaveBeenCalledWith("workflow-1"),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Inbox triage" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("updates a workflow's enabled state after the API succeeds", async () => {
+    vi.mocked(listWorkflows).mockResolvedValue([
+      {
+        id: "workflow-1",
+        name: "Inbox triage",
+        enabled: true,
+        version: 2,
+        trigger_action: "gmail.email_received",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      },
+    ]);
+
+    render(<Dashboard />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Toggle Inbox triage" }),
+    );
+
+    await waitFor(() => {
+      expect(setWorkflowEnabled).toHaveBeenCalledWith("workflow-1", false);
+      expect(screen.getByText("Disabled")).toBeInTheDocument();
+    });
+  });
+
+  it("keeps the current state and shows an error when an update fails", async () => {
+    vi.mocked(listWorkflows).mockResolvedValue([
+      {
+        id: "workflow-1",
+        name: "Inbox triage",
+        enabled: true,
+        version: 2,
+        trigger_action: "gmail.email_received",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      },
+    ]);
+    vi.mocked(setWorkflowEnabled).mockRejectedValue(
+      new Error("Request failed"),
+    );
+
+    render(<Dashboard />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Toggle Inbox triage" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Request failed",
+    );
+    expect(screen.getByText("Active")).toBeInTheDocument();
   });
 
   it("shows connected services and lets the user connect another Google account", async () => {
@@ -93,7 +161,11 @@ describe("Dashboard", () => {
       {
         id: "gmail",
         name: { en: "Gmail" },
-        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        auth: {
+          kind: "oauth2",
+          provider: "google",
+          scopes: ["gmail.readonly"],
+        },
         actions: [],
         reactions: [],
       },
@@ -121,7 +193,11 @@ describe("Dashboard", () => {
       {
         id: "gmail",
         name: { en: "Gmail" },
-        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        auth: {
+          kind: "oauth2",
+          provider: "google",
+          scopes: ["gmail.readonly"],
+        },
         actions: [],
         reactions: [],
       },

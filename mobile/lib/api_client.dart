@@ -25,6 +25,13 @@ class WorkflowSummary {
     required this.version,
   });
 
+  WorkflowSummary copyWith({bool? enabled}) => WorkflowSummary(
+        id: id,
+        name: name,
+        enabled: enabled ?? this.enabled,
+        version: version,
+      );
+
   factory WorkflowSummary.fromJson(Map<String, dynamic> json) =>
       WorkflowSummary(
         id: json['id'] as String,
@@ -139,5 +146,9 @@ class ApiClient extends http.BaseClient {
       }
       return WorkflowSummary.fromJson(item);
     }).toList(growable: false);
+  }
+
+  Future<void> setWorkflowEnabled(String id, bool enabled) async {
+    await _call('PATCH', '/workflows/$id', {'enabled': enabled});
   }
 }

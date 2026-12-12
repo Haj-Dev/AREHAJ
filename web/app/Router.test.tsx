@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createWorkflow,
@@ -59,9 +65,13 @@ describe("Router", () => {
     window.history.replaceState({}, "", "/dashboard");
 
     render(<Router />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add workflow" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add workflow" }),
+    );
 
-    expect(await screen.findByRole("heading", { name: "Add a step" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Add a step" }),
+    ).toBeInTheDocument();
   });
 
   it("opens the selected workflow in edit mode from the dashboard", async () => {
@@ -82,7 +92,12 @@ describe("Router", () => {
         name: { en: "Mail" },
         auth: { kind: "none" },
         actions: [
-          { id: "mail.received", service: "mail", description: { en: "New email" }, params: [] },
+          {
+            id: "mail.received",
+            service: "mail",
+            description: { en: "New email" },
+            params: [],
+          },
         ],
         reactions: [],
       },
@@ -102,9 +117,13 @@ describe("Router", () => {
     window.history.replaceState({}, "", "/dashboard");
 
     render(<Router />);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit Existing workflow" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit Existing workflow" }),
+    );
 
-    expect(await screen.findByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Save changes" }),
+    ).toBeInTheDocument();
     expect(getWorkflow).toHaveBeenCalledWith("workflow-42");
     expect(createWorkflow).not.toHaveBeenCalled();
     expect(updateWorkflow).not.toHaveBeenCalled();
