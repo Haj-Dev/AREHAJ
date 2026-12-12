@@ -1,6 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  deleteWorkflow,
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
@@ -9,6 +16,7 @@ import Dashboard from "./page";
 
 vi.mock("../lib/api", () => ({
   getWorkflowCatalogue: vi.fn(),
+  deleteWorkflow: vi.fn(),
   listConnections: vi.fn(),
   listWorkflows: vi.fn(),
 }));
@@ -17,6 +25,7 @@ describe("Dashboard", () => {
   beforeEach(() => {
     vi.mocked(getWorkflowCatalogue).mockResolvedValue([]);
     vi.mocked(listConnections).mockResolvedValue([]);
+    vi.mocked(deleteWorkflow).mockResolvedValue();
   });
 
   afterEach(() => {
@@ -54,6 +63,41 @@ describe("Dashboard", () => {
     render(<Dashboard />);
 
     expect(await screen.findByText(/no workflows yet/i)).toBeInTheDocument();
+  });
+
+  it("offers an editor button and requires confirmation before deleting a workflow", async () => {
+    vi.mocked(listWorkflows).mockResolvedValue([
+      {
+        id: "workflow-1",
+        name: "Inbox triage",
+        enabled: false,
+        version: 1,
+        trigger_action: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      },
+    ]);
+    const onEditWorkflow = vi.fn();
+
+    render(<Dashboard onEditWorkflow={onEditWorkflow} />);
+
+    await screen.findByRole("heading", { name: "Inbox triage" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Inbox triage" }));
+    expect(onEditWorkflow).toHaveBeenCalledWith("workflow-1");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Inbox triage" }),
+    );
+    expect(screen.getByText("Delete this workflow?")).toBeInTheDocument();
+    expect(deleteWorkflow).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+    await waitFor(() =>
+      expect(deleteWorkflow).toHaveBeenCalledWith("workflow-1"),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Inbox triage" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows connected services and lets the user connect another Google account", async () => {

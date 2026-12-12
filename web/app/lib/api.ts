@@ -53,6 +53,51 @@ export interface WorkflowDefinition {
   body: WorkflowSequence;
 }
 
+export interface WorkflowView {
+  id: string;
+  name: string;
+  enabled: boolean;
+  version: number;
+  definition: WorkflowDefinition;
+}
+
+export type WorkflowOperator =
+  | "equals"
+  | "not_equals"
+  | "contains"
+  | "not_contains"
+  | "starts_with"
+  | "ends_with"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "is_empty"
+  | "is_not_empty";
+
+export type WorkflowOperand =
+  { ref: string } | { literal: string | number | boolean | null };
+
+export interface WorkflowClause {
+  left: WorkflowOperand;
+  op: WorkflowOperator;
+  right?: WorkflowOperand;
+}
+
+export interface WorkflowCondition {
+  id: string;
+  predicate: { all: WorkflowClause[] } | { any: WorkflowClause[] };
+  then: WorkflowSequence;
+  else: WorkflowSequence;
+}
+
+export interface WorkflowReaction {
+  id: string;
+  reaction: string;
+  connection_id?: string;
+  params: Record<string, unknown>;
+}
+
 export interface WorkflowOutput {
   key: string;
   type: string;
@@ -60,36 +105,8 @@ export interface WorkflowOutput {
 }
 
 export interface WorkflowSequence {
-  steps: Array<{
-    id: string;
-    reaction: string;
-    connection_id?: string;
-    params: Record<string, unknown>;
-  }>;
-  branch?: {
-    id: string;
-    predicate: {
-      all: Array<{
-        left: { ref: string };
-        op:
-          | "equals"
-          | "not_equals"
-          | "contains"
-          | "not_contains"
-          | "starts_with"
-          | "ends_with"
-          | "gt"
-          | "gte"
-          | "lt"
-          | "lte"
-          | "is_empty"
-          | "is_not_empty";
-        right?: { literal: string | number | boolean };
-      }>;
-    };
-    then: WorkflowSequence;
-    else: WorkflowSequence;
-  };
+  steps: WorkflowReaction[];
+  branch?: WorkflowCondition;
 }
 
 export interface WorkflowParameter {
@@ -142,6 +159,26 @@ export async function createWorkflow(
   definition: WorkflowDefinition,
 ): Promise<void> {
   await api("/workflows", "POST", { name, definition });
+}
+
+export async function getWorkflow(id: string): Promise<WorkflowView> {
+  const response = await api(`/workflows/${encodeURIComponent(id)}`, "GET");
+  return (await response.json()) as WorkflowView;
+}
+
+export async function updateWorkflow(
+  id: string,
+  name: string,
+  definition: WorkflowDefinition,
+): Promise<void> {
+  await api(`/workflows/${encodeURIComponent(id)}`, "PUT", {
+    name,
+    definition,
+  });
+}
+
+export async function deleteWorkflow(id: string): Promise<void> {
+  await api(`/workflows/${encodeURIComponent(id)}`, "DELETE");
 }
 
 export async function listWorkflows(): Promise<WorkflowSummary[]> {

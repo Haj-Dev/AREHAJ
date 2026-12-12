@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  deleteWorkflow,
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
@@ -20,8 +21,10 @@ function providerName(provider: string) {
 
 export default function Dashboard({
   onCreateWorkflow,
+  onEditWorkflow,
 }: {
   onCreateWorkflow?: () => void;
+  onEditWorkflow?: (workflowId: string) => void;
 }) {
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +35,11 @@ export default function Dashboard({
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   const [servicesError, setServicesError] = useState("");
   const [connectionsError, setConnectionsError] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingWorkflowId, setDeletingWorkflowId] = useState<string | null>(
+    null,
+  );
+  const [workflowActionError, setWorkflowActionError] = useState("");
 
   const refreshConnections = useCallback(async () => {
     setConnectionsLoading(true);
@@ -129,6 +137,27 @@ export default function Dashboard({
 
   function connectionsFor(serviceId: string) {
     return connections.filter((connection) => connection.service === serviceId);
+  }
+
+  async function removeWorkflow(workflow: WorkflowSummary) {
+    setWorkflowActionError("");
+    setDeletingWorkflowId(workflow.id);
+    try {
+      await deleteWorkflow(workflow.id);
+      setWorkflows((current) =>
+        current.filter((item) => item.id !== workflow.id),
+      );
+      setConfirmDeleteId(null);
+    } catch (reason: unknown) {
+      console.error(reason);
+      setWorkflowActionError(
+        reason instanceof Error && reason.message
+          ? reason.message
+          : `Couldn't delete "${workflow.name}". Please try again.`,
+      );
+    } finally {
+      setDeletingWorkflowId(null);
+    }
   }
 
   return (
@@ -294,6 +323,11 @@ export default function Dashboard({
               <h2 id="workflow-section-title">Your workflows</h2>
               <span>{workflows.length}</span>
             </div>
+            {workflowActionError && (
+              <p className="dashboard-message dashboard-error" role="alert">
+                {workflowActionError}
+              </p>
+            )}
             <div className="workflow-list" aria-live="polite">
               {loading && (
                 <p className="dashboard-message">Loading workflows…</p>
@@ -321,6 +355,58 @@ export default function Dashboard({
                     >
                       {workflow.enabled ? "Active" : "Disabled"}
                     </span>
+                    <div className="workflow-card-actions">
+                      {confirmDeleteId === workflow.id ? (
+                        <>
+                          <span className="workflow-delete-prompt">
+                            Delete this workflow?
+                          </span>
+                          <button
+                            type="button"
+                            className="workflow-delete-confirm"
+                            onClick={() => void removeWorkflow(workflow)}
+                            disabled={deletingWorkflowId === workflow.id}
+                          >
+                            {deletingWorkflowId === workflow.id
+                              ? "Deleting…"
+                              : "Confirm delete"}
+                          </button>
+                          <button
+                            type="button"
+                            className="workflow-action-cancel"
+                            onClick={() => setConfirmDeleteId(null)}
+                            disabled={deletingWorkflowId === workflow.id}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="workflow-edit-button"
+                            aria-label={`Edit ${workflow.name}`}
+                            onClick={() =>
+                              onEditWorkflow
+                                ? onEditWorkflow(workflow.id)
+                                : window.location.assign(
+                                    `/edit/${encodeURIComponent(workflow.id)}`,
+                                  )
+                            }
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="workflow-delete-button"
+                            aria-label={`Delete ${workflow.name}`}
+                            onClick={() => setConfirmDeleteId(workflow.id)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </article>
                 ))}
             </div>

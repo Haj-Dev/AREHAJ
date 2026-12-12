@@ -73,10 +73,26 @@ export default function Router() {
     );
   }
   if (normalizedPath === "/dashboard") {
-    return <Dashboard onCreateWorkflow={() => navigate("/edit")} />;
+    return (
+      <Dashboard
+        onCreateWorkflow={() => navigate("/edit")}
+        onEditWorkflow={(workflowId) =>
+          navigate(`/edit/${encodeURIComponent(workflowId)}`)
+        }
+      />
+    );
   }
   if (normalizedPath === "/edit") {
     return <EditWorkflow onBack={() => navigate("/dashboard")} />;
+  }
+  const workflowEditMatch = normalizedPath.match(/^\/edit\/([^/]+)$/);
+  if (workflowEditMatch) {
+    return (
+      <EditWorkflow
+        workflowId={decodeURIComponent(workflowEditMatch[1])}
+        onBack={() => navigate("/dashboard")}
+      />
+    );
   }
   if (normalizedPath === "/register") return <Register />;
   return <Login onSuccess={() => navigate("/dashboard")} />;
