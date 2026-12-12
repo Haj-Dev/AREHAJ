@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deleteWorkflow,
@@ -79,13 +85,19 @@ describe("Dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Inbox triage" }));
     expect(onEditWorkflow).toHaveBeenCalledWith("workflow-1");
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete Inbox triage" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Inbox triage" }),
+    );
     expect(screen.getByText("Delete this workflow?")).toBeInTheDocument();
     expect(deleteWorkflow).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
-    await waitFor(() => expect(deleteWorkflow).toHaveBeenCalledWith("workflow-1"));
-    expect(screen.queryByRole("heading", { name: "Inbox triage" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(deleteWorkflow).toHaveBeenCalledWith("workflow-1"),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Inbox triage" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows connected services and lets the user connect another Google account", async () => {
@@ -93,7 +105,11 @@ describe("Dashboard", () => {
       {
         id: "gmail",
         name: { en: "Gmail" },
-        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        auth: {
+          kind: "oauth2",
+          provider: "google",
+          scopes: ["gmail.readonly"],
+        },
         actions: [],
         reactions: [],
       },
@@ -121,7 +137,11 @@ describe("Dashboard", () => {
       {
         id: "gmail",
         name: { en: "Gmail" },
-        auth: { kind: "oauth2", provider: "google", scopes: ["gmail.readonly"] },
+        auth: {
+          kind: "oauth2",
+          provider: "google",
+          scopes: ["gmail.readonly"],
+        },
         actions: [],
         reactions: [],
       },

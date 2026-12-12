@@ -31,6 +31,7 @@ export const login = (email: string, password: string) =>
   api("/user/login", "POST", { email, password });
 export const logout = () => api("/user/logout", "POST");
 export const deleteMe = () => api("/user/delete_me", "DELETE");
+export const getSession = () => api("/session", "GET");
 
 export interface WorkflowSummary {
   id: string;
@@ -75,8 +76,7 @@ export type WorkflowOperator =
   | "is_not_empty";
 
 export type WorkflowOperand =
-  | { ref: string }
-  | { literal: string | number | boolean | null };
+  { ref: string } | { literal: string | number | boolean | null };
 
 export interface WorkflowClause {
   left: WorkflowOperand;
@@ -128,7 +128,10 @@ export interface WorkflowNodeDescriptor {
 export interface WorkflowService {
   id: string;
   name: Record<string, string>;
-  auth: { kind: "none" } | { kind: "oauth2"; provider: string; scopes: string[] } | { kind: "api_key" };
+  auth:
+    | { kind: "none" }
+    | { kind: "oauth2"; provider: string; scopes: string[] }
+    | { kind: "api_key" };
   actions: WorkflowNodeDescriptor[];
   reactions: WorkflowNodeDescriptor[];
 }
@@ -168,7 +171,10 @@ export async function updateWorkflow(
   name: string,
   definition: WorkflowDefinition,
 ): Promise<void> {
-  await api(`/workflows/${encodeURIComponent(id)}`, "PUT", { name, definition });
+  await api(`/workflows/${encodeURIComponent(id)}`, "PUT", {
+    name,
+    definition,
+  });
 }
 
 export async function deleteWorkflow(id: string): Promise<void> {
