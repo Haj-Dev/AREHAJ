@@ -185,3 +185,10 @@ export async function listWorkflows(): Promise<WorkflowSummary[]> {
   const response = await api("/workflows", "GET");
   return (await response.json()) as WorkflowSummary[];
 }
+
+export async function setWorkflowEnabled(
+  id: string,
+  enabled: boolean,
+): Promise<void> {
+  await api(`/workflows/${encodeURIComponent(id)}`, "PATCH", { enabled });
+}

@@ -4,6 +4,7 @@ import {
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
+  setWorkflowEnabled,
   type WorkflowConnection,
   type WorkflowService,
   type WorkflowSummary,
@@ -40,6 +41,9 @@ export default function Dashboard({
     null,
   );
   const [workflowActionError, setWorkflowActionError] = useState("");
+  const [updatingWorkflows, setUpdatingWorkflows] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const refreshConnections = useCallback(async () => {
     setConnectionsLoading(true);
@@ -137,6 +141,33 @@ export default function Dashboard({
 
   function connectionsFor(serviceId: string) {
     return connections.filter((connection) => connection.service === serviceId);
+  }
+
+  async function toggleWorkflow(workflow: WorkflowSummary) {
+    const enabled = !workflow.enabled;
+    setWorkflowActionError("");
+    setUpdatingWorkflows((current) => new Set(current).add(workflow.id));
+    try {
+      await setWorkflowEnabled(workflow.id, enabled);
+      setWorkflows((current) =>
+        current.map((item) =>
+          item.id === workflow.id ? { ...item, enabled } : item,
+        ),
+      );
+    } catch (reason: unknown) {
+      console.error(reason);
+      setWorkflowActionError(
+        reason instanceof Error && reason.message
+          ? reason.message
+          : `Couldn't ${enabled ? "enable" : "disable"} "${workflow.name}". Please try again.`,
+      );
+    } finally {
+      setUpdatingWorkflows((current) => {
+        const next = new Set(current);
+        next.delete(workflow.id);
+        return next;
+      });
+    }
   }
 
   async function removeWorkflow(workflow: WorkflowSummary) {
@@ -382,6 +413,20 @@ export default function Dashboard({
                         </>
                       ) : (
                         <>
+                          <button
+                            type="button"
+                            className="workflow-toggle"
+                            aria-label={`Toggle ${workflow.name}`}
+                            aria-pressed={workflow.enabled}
+                            disabled={updatingWorkflows.has(workflow.id)}
+                            onClick={() => void toggleWorkflow(workflow)}
+                          >
+                            {updatingWorkflows.has(workflow.id)
+                              ? "Updating…"
+                              : workflow.enabled
+                                ? "Disable"
+                                : "Enable"}
+                          </button>
                           <button
                             type="button"
                             className="workflow-edit-button"
