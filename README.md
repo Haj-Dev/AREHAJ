@@ -89,12 +89,12 @@ to use the defaults shown below.
 
 | Variable | Purpose |
 | --- | --- |
+| `RELEASE_TAG` | Optional AREHAJ image tag; blank uses `latest` |
 | `POSTGRES_USER` | Database user name; choose a name, for example `arehaj` |
 | `POSTGRES_PASSWORD` | Database password; choose a strong, unique password |
 | `POSTGRES_DB` | Database name; choose a name, for example `arehaj` |
-| `SECRET_BYTES` | 64-character random key used to sign cookies; generate it as shown below |
 | `POSTGRES_TAG` | Optional PostgreSQL image tag; blank uses `19-alpine` |
-| `RELEASE_TAG` | Optional AREHAJ image tag; blank uses `latest` |
+| `SECRET_BYTES` | 64-character random key used to sign cookies; generate it as shown below |
 | `GOOGLE_CLIENT_ID` | OAuth client ID from Google Cloud Console; see below |
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret from the same Google Cloud OAuth client |
 | `GOOGLE_REDIRECT_URI` | OAuth callback URL; register this exact URL in Google Cloud Console |
