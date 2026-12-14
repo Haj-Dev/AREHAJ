@@ -4,8 +4,13 @@ import '../api_client.dart';
 
 class DashboardPage extends StatefulWidget {
   final Future<List<WorkflowSummary>> Function()? loadWorkflows;
+  final Future<void> Function(String id, bool enabled)? setWorkflowEnabled;
 
-  const DashboardPage({super.key, this.loadWorkflows});
+  const DashboardPage({
+    super.key,
+    this.loadWorkflows,
+    this.setWorkflowEnabled,
+  });
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -15,6 +20,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<WorkflowSummary> _workflows = [];
   bool _isLoading = true;
   String? _errorMessage;
+  final Set<String> _updatingWorkflowIds = {};
 
   @override
   void initState() {
@@ -48,6 +54,38 @@ class _DashboardPageState extends State<DashboardPage> {
       _errorMessage = null;
     });
     await _loadWorkflows();
+  }
+
+  Future<void> _setWorkflowEnabled(
+    WorkflowSummary workflow,
+    bool enabled,
+  ) async {
+    setState(() => _updatingWorkflowIds.add(workflow.id));
+    try {
+      final update =
+          widget.setWorkflowEnabled ?? ApiClient.instance.setWorkflowEnabled;
+      await update(workflow.id, enabled);
+      if (!mounted) return;
+      setState(() {
+        _workflows = _workflows
+            .map(
+              (item) => item.id == workflow.id
+                  ? item.copyWith(enabled: enabled)
+                  : item,
+            )
+            .toList(growable: false);
+      });
+    } catch (error) {
+      debugPrint('Could not update workflow enabled state: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update workflow: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _updatingWorkflowIds.remove(workflow.id));
+      }
+    }
   }
 
   @override
@@ -96,12 +134,15 @@ class _DashboardPageState extends State<DashboardPage> {
       itemBuilder: (context, index) {
         final workflow = _workflows[index];
         return Card(
-          child: ListTile(
+          child: SwitchListTile(
             title: Text(workflow.name),
-            subtitle: Text('Version ${workflow.version}'),
-            trailing: Chip(
-              label: Text(workflow.enabled ? 'Active' : 'Disabled'),
+            subtitle: Text(
+              'Version ${workflow.version} · ${workflow.enabled ? 'Active' : 'Disabled'}',
             ),
+            value: workflow.enabled,
+            onChanged: _updatingWorkflowIds.contains(workflow.id)
+                ? null
+                : (enabled) => _setWorkflowEnabled(workflow, enabled),
           ),
         );
       },

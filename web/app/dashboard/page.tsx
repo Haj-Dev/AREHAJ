@@ -4,6 +4,7 @@ import {
   getWorkflowCatalogue,
   listConnections,
   listWorkflows,
+  setWorkflowEnabled,
   type WorkflowConnection,
   type WorkflowService,
   type WorkflowSummary,
@@ -35,8 +36,13 @@ export default function Dashboard({
   const [servicesError, setServicesError] = useState("");
   const [connectionsError, setConnectionsError] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deletingWorkflowId, setDeletingWorkflowId] = useState<string | null>(null);
+  const [deletingWorkflowId, setDeletingWorkflowId] = useState<string | null>(
+    null,
+  );
   const [workflowActionError, setWorkflowActionError] = useState("");
+  const [updatingWorkflows, setUpdatingWorkflows] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const refreshConnections = useCallback(async () => {
     setConnectionsLoading(true);
@@ -88,7 +94,8 @@ export default function Dashboard({
     async function loadServices() {
       try {
         const result = await getWorkflowCatalogue();
-        if (active) setServices(result.filter((service) => service.auth.kind !== "none"));
+        if (active)
+          setServices(result.filter((service) => service.auth.kind !== "none"));
       } catch (reason: unknown) {
         console.error(reason);
         if (active) {
@@ -135,12 +142,41 @@ export default function Dashboard({
     return connections.filter((connection) => connection.service === serviceId);
   }
 
+  async function toggleWorkflow(workflow: WorkflowSummary) {
+    const enabled = !workflow.enabled;
+    setWorkflowActionError("");
+    setUpdatingWorkflows((current) => new Set(current).add(workflow.id));
+    try {
+      await setWorkflowEnabled(workflow.id, enabled);
+      setWorkflows((current) =>
+        current.map((item) =>
+          item.id === workflow.id ? { ...item, enabled } : item,
+        ),
+      );
+    } catch (reason: unknown) {
+      console.error(reason);
+      setWorkflowActionError(
+        reason instanceof Error && reason.message
+          ? reason.message
+          : `Couldn't ${enabled ? "enable" : "disable"} "${workflow.name}". Please try again.`,
+      );
+    } finally {
+      setUpdatingWorkflows((current) => {
+        const next = new Set(current);
+        next.delete(workflow.id);
+        return next;
+      });
+    }
+  }
+
   async function removeWorkflow(workflow: WorkflowSummary) {
     setWorkflowActionError("");
     setDeletingWorkflowId(workflow.id);
     try {
       await deleteWorkflow(workflow.id);
-      setWorkflows((current) => current.filter((item) => item.id !== workflow.id));
+      setWorkflows((current) =>
+        current.filter((item) => item.id !== workflow.id),
+      );
       setConfirmDeleteId(null);
     } catch (reason: unknown) {
       console.error(reason);
@@ -164,7 +200,10 @@ export default function Dashboard({
       </header>
 
       <main className="dashboard-main">
-        <section className="dashboard-content" aria-labelledby="dashboard-title">
+        <section
+          className="dashboard-content"
+          aria-labelledby="dashboard-title"
+        >
           <p className="dashboard-eyebrow">YOUR AUTOMATIONS</p>
           <h1 className="dashboard-title" id="dashboard-title">
             Workflows
@@ -173,12 +212,18 @@ export default function Dashboard({
             Manage the workflows you have created.
           </p>
 
-          <section className="service-section" aria-labelledby="service-section-title">
+          <section
+            className="service-section"
+            aria-labelledby="service-section-title"
+          >
             <div className="service-section-heading">
               <div>
                 <p className="dashboard-eyebrow">YOUR ACCOUNTS</p>
                 <h2 id="service-section-title">Connected services</h2>
-                <p>Connect an account to use its triggers and actions in your workflows.</p>
+                <p>
+                  Connect an account to use its triggers and actions in your
+                  workflows.
+                </p>
               </div>
               <button
                 type="button"
@@ -190,15 +235,23 @@ export default function Dashboard({
               </button>
             </div>
 
-            {servicesLoading && <p className="dashboard-message">Loading available services…</p>}
+            {servicesLoading && (
+              <p className="dashboard-message">Loading available services…</p>
+            )}
             {!servicesLoading && servicesError && (
-              <p className="dashboard-message dashboard-error" role="alert">{servicesError}</p>
+              <p className="dashboard-message dashboard-error" role="alert">
+                {servicesError}
+              </p>
             )}
             {connectionsError && (
-              <p className="dashboard-message dashboard-error" role="alert">{connectionsError}</p>
+              <p className="dashboard-message dashboard-error" role="alert">
+                {connectionsError}
+              </p>
             )}
             {!servicesLoading && !servicesError && services.length === 0 && (
-              <p className="dashboard-message">No services need an account connection yet.</p>
+              <p className="dashboard-message">
+                No services need an account connection yet.
+              </p>
             )}
             {!servicesLoading && !servicesError && services.length > 0 && (
               <div className="service-grid">
@@ -208,24 +261,34 @@ export default function Dashboard({
                     (connection) => connection.status === "active",
                   );
                   const oauthProvider =
-                    service.auth.kind === "oauth2" ? service.auth.provider : null;
-                  const provider = oauthProvider ? providerName(oauthProvider) : "account";
+                    service.auth.kind === "oauth2"
+                      ? service.auth.provider
+                      : null;
+                  const provider = oauthProvider
+                    ? providerName(oauthProvider)
+                    : "account";
                   const oauthStart =
-                    oauthProvider === "google" ? "/api/v1/oauth/google/start" : null;
+                    oauthProvider === "google"
+                      ? "/api/v1/oauth/google/start"
+                      : null;
 
                   return (
                     <article className="service-card" key={service.id}>
                       <div className="service-card-top">
                         <div className="service-identity">
                           <span className="service-icon" aria-hidden="true">
-                            {displayName(service.name, service.id).slice(0, 1).toUpperCase()}
+                            {displayName(service.name, service.id)
+                              .slice(0, 1)
+                              .toUpperCase()}
                           </span>
                           <div>
                             <h3>{displayName(service.name, service.id)}</h3>
                             <p>{service.id}</p>
                           </div>
                         </div>
-                        <span className={`service-state ${activeConnections.length ? "is-connected" : ""}`}>
+                        <span
+                          className={`service-state ${activeConnections.length ? "is-connected" : ""}`}
+                        >
                           {activeConnections.length
                             ? `${activeConnections.length} connected`
                             : serviceConnections.length
@@ -238,7 +301,12 @@ export default function Dashboard({
                         <ul className="service-account-list">
                           {activeConnections.map((connection) => (
                             <li key={connection.id}>
-                              <span className="service-account-check" aria-hidden="true">✓</span>
+                              <span
+                                className="service-account-check"
+                                aria-hidden="true"
+                              >
+                                ✓
+                              </span>
                               <span>{connection.external_account}</span>
                             </li>
                           ))}
@@ -267,7 +335,8 @@ export default function Dashboard({
                         </a>
                       ) : (
                         <p className="service-connect-unavailable">
-                          Connection setup for this service is not available yet.
+                          Connection setup for this service is not available
+                          yet.
                         </p>
                       )}
                     </article>
@@ -277,7 +346,10 @@ export default function Dashboard({
             )}
           </section>
 
-          <section className="workflow-section" aria-labelledby="workflow-section-title">
+          <section
+            className="workflow-section"
+            aria-labelledby="workflow-section-title"
+          >
             <div className="workflow-section-heading">
               <h2 id="workflow-section-title">Your workflows</h2>
               <span>{workflows.length}</span>
@@ -288,7 +360,9 @@ export default function Dashboard({
               </p>
             )}
             <div className="workflow-list" aria-live="polite">
-              {loading && <p className="dashboard-message">Loading workflows…</p>}
+              {loading && (
+                <p className="dashboard-message">Loading workflows…</p>
+              )}
               {!loading && error && (
                 <p className="dashboard-message dashboard-error" role="alert">
                   {error}
@@ -315,14 +389,18 @@ export default function Dashboard({
                     <div className="workflow-card-actions">
                       {confirmDeleteId === workflow.id ? (
                         <>
-                          <span className="workflow-delete-prompt">Delete this workflow?</span>
+                          <span className="workflow-delete-prompt">
+                            Delete this workflow?
+                          </span>
                           <button
                             type="button"
                             className="workflow-delete-confirm"
                             onClick={() => void removeWorkflow(workflow)}
                             disabled={deletingWorkflowId === workflow.id}
                           >
-                            {deletingWorkflowId === workflow.id ? "Deleting…" : "Confirm delete"}
+                            {deletingWorkflowId === workflow.id
+                              ? "Deleting…"
+                              : "Confirm delete"}
                           </button>
                           <button
                             type="button"
@@ -337,11 +415,29 @@ export default function Dashboard({
                         <>
                           <button
                             type="button"
+                            className="workflow-toggle"
+                            aria-label={`Toggle ${workflow.name}`}
+                            aria-pressed={workflow.enabled}
+                            disabled={updatingWorkflows.has(workflow.id)}
+                            onClick={() => void toggleWorkflow(workflow)}
+                          >
+                            {updatingWorkflows.has(workflow.id)
+                              ? "Updating…"
+                              : workflow.enabled
+                                ? "Disable"
+                                : "Enable"}
+                          </button>
+                          <button
+                            type="button"
                             className="workflow-edit-button"
                             aria-label={`Edit ${workflow.name}`}
-                            onClick={() => onEditWorkflow
-                              ? onEditWorkflow(workflow.id)
-                              : window.location.assign(`/edit/${encodeURIComponent(workflow.id)}`)}
+                            onClick={() =>
+                              onEditWorkflow
+                                ? onEditWorkflow(workflow.id)
+                                : window.location.assign(
+                                    `/edit/${encodeURIComponent(workflow.id)}`,
+                                  )
+                            }
                           >
                             Edit
                           </button>

@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EditWorkflow from "./page";
 import {
@@ -35,7 +41,9 @@ describe("EditWorkflow", () => {
             service: "mail",
             description: { en: "New email" },
             params: [],
-            outputs: [{ key: "subject", type: "string", label: { en: "Subject" } }],
+            outputs: [
+              { key: "subject", type: "string", label: { en: "Subject" } },
+            ],
           },
         ],
         reactions: [
@@ -137,7 +145,9 @@ describe("EditWorkflow", () => {
             service: "mail",
             description: { en: "New email" },
             params: [],
-            outputs: [{ key: "subject", type: "string", label: { en: "Subject" } }],
+            outputs: [
+              { key: "subject", type: "string", label: { en: "Subject" } },
+            ],
           },
         ],
         reactions: [
@@ -161,19 +171,27 @@ describe("EditWorkflow", () => {
     fireEvent.click(screen.getByRole("button", { name: /New email/ }));
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     fireEvent.click(screen.getByRole("tab", { name: "Conditions" }));
-    fireEvent.click(screen.getByRole("button", { name: /If \/ else condition/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /If \/ else condition/ }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
 
     fireEvent.click(screen.getByRole("tab", { name: "Reactions" }));
     fireEvent.click(screen.getByRole("button", { name: /Send a reply/ }));
     fireEvent.click(screen.getByRole("button", { name: "Delete action" }));
-    expect(screen.queryByRole("button", { name: /Send a reply/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Send a reply/ }),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Choose a path based on your data/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Choose a path based on your data/ }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Delete condition" }));
 
     expect(
-      screen.queryByRole("button", { name: /Choose a path based on your data/ }),
+      screen.queryByRole("button", {
+        name: /Choose a path based on your data/,
+      }),
     ).not.toBeInTheDocument();
     expect(screen.getByText(/end of workflow/i)).toBeInTheDocument();
   });
@@ -190,7 +208,9 @@ describe("EditWorkflow", () => {
             service: "mail",
             description: { en: "New email" },
             params: [],
-            outputs: [{ key: "subject", type: "string", label: { en: "Subject" } }],
+            outputs: [
+              { key: "subject", type: "string", label: { en: "Subject" } },
+            ],
           },
         ],
         reactions: [
@@ -239,12 +259,18 @@ describe("EditWorkflow", () => {
 
     render(<EditWorkflow workflowId="workflow-42" onBack={onBack} />);
 
-    expect(await screen.findByRole("textbox", { name: "Workflow name" })).toHaveValue(
-      "Existing workflow",
-    );
-    expect(screen.getByRole("button", { name: /New email/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Send a reply/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Choose a path based on your data/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("textbox", { name: "Workflow name" }),
+    ).toHaveValue("Existing workflow");
+    expect(
+      screen.getByRole("button", { name: /New email/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Send a reply/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Choose a path based on your data/ }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
@@ -267,7 +293,9 @@ describe("EditWorkflow", () => {
                 },
               ],
             },
-            then: { steps: [{ id: "node_5", reaction: "mail.reply", params: {} }] },
+            then: {
+              steps: [{ id: "node_5", reaction: "mail.reply", params: {} }],
+            },
             else: { steps: [] },
           }),
         },
