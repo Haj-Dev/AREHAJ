@@ -22,12 +22,39 @@ function providerName(provider: string) {
   return provider.charAt(0).toUpperCase() + provider.slice(1);
 }
 
+function runStatusLabel(status: string | null | undefined) {
+  switch (status) {
+    case "succeeded":
+      return "Success";
+    case "failed":
+      return "Failed";
+    case "no_action":
+      return "No action";
+    case "running":
+      return "Running";
+    case "queued":
+      return "Queued";
+    default:
+      return "No runs";
+  }
+}
+
+function runStatusClass(status: string | null | undefined) {
+  if (status === "succeeded") return "is-success";
+  if (status === "failed") return "is-failed";
+  if (status === "no_action") return "is-no-action";
+  if (status === "running" || status === "queued") return "is-pending";
+  return "is-empty";
+}
+
 export default function Dashboard({
   onCreateWorkflow,
   onEditWorkflow,
+  onHistoryWorkflow,
 }: {
   onCreateWorkflow?: () => void;
   onEditWorkflow?: (workflowId: string) => void;
+  onHistoryWorkflow?: (workflowId: string) => void;
 }) {
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -382,6 +409,27 @@ export default function Dashboard({
                     <div className="workflow-card-copy">
                       <h2>{workflow.name}</h2>
                       <p>Version {workflow.version}</p>
+                    </div>
+                    <div className="workflow-run-summary">
+                      <span className="workflow-run-label">Latest run</span>
+                      <span
+                        className={`workflow-run-status ${runStatusClass(workflow.latest_run_status)}`}
+                      >
+                        {runStatusLabel(workflow.latest_run_status)}
+                      </span>
+                      <a
+                        className="workflow-history-link"
+                        href={`/history/${encodeURIComponent(workflow.id)}`}
+                        aria-label={`View history for ${workflow.name}`}
+                        onClick={(event) => {
+                          if (onHistoryWorkflow) {
+                            event.preventDefault();
+                            onHistoryWorkflow(workflow.id);
+                          }
+                        }}
+                      >
+                        History
+                      </a>
                     </div>
                     <span
                       className={`workflow-status ${workflow.enabled ? "is-enabled" : ""}`}

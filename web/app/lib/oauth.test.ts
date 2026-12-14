@@ -24,7 +24,9 @@ describe("openGoogleOAuthPopup", () => {
     expect(open).toHaveBeenCalledWith(
       "http://localhost:8000/api/v1/oauth/google/start",
       "google-oauth",
-      "popup,width=520,height=720",
+      expect.stringMatching(
+        /^popup=yes,width=520,height=720,left=\d+,top=\d+,resizable=yes,scrollbars=yes$/,
+      ),
     );
     expect(focus).toHaveBeenCalledOnce();
   });

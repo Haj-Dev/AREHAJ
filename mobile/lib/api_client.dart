@@ -17,12 +17,14 @@ class WorkflowSummary {
   final String name;
   final bool enabled;
   final int version;
+  final String? latestRunStatus;
 
   const WorkflowSummary({
     required this.id,
     required this.name,
     required this.enabled,
     required this.version,
+    this.latestRunStatus,
   });
 
   WorkflowSummary copyWith({bool? enabled}) => WorkflowSummary(
@@ -30,6 +32,7 @@ class WorkflowSummary {
         name: name,
         enabled: enabled ?? this.enabled,
         version: version,
+        latestRunStatus: latestRunStatus,
       );
 
   factory WorkflowSummary.fromJson(Map<String, dynamic> json) =>
@@ -38,6 +41,38 @@ class WorkflowSummary {
         name: json['name'] as String,
         enabled: json['enabled'] as bool,
         version: json['version'] as int,
+        latestRunStatus: json['latest_run_status'] as String?,
+      );
+}
+
+class WorkflowRun {
+  final String id;
+  final String status;
+  final String? errorCode;
+  final DateTime createdAt;
+  final DateTime? startedAt;
+  final DateTime? finishedAt;
+
+  const WorkflowRun({
+    required this.id,
+    required this.status,
+    required this.errorCode,
+    required this.createdAt,
+    required this.startedAt,
+    required this.finishedAt,
+  });
+
+  factory WorkflowRun.fromJson(Map<String, dynamic> json) => WorkflowRun(
+        id: json['id'] as String,
+        status: json['status'] as String,
+        errorCode: json['error_code'] as String?,
+        createdAt: DateTime.parse(json['created_at'] as String),
+        startedAt: json['started_at'] == null
+            ? null
+            : DateTime.parse(json['started_at'] as String),
+        finishedAt: json['finished_at'] == null
+            ? null
+            : DateTime.parse(json['finished_at'] as String),
       );
 }
 
@@ -150,5 +185,23 @@ class ApiClient extends http.BaseClient {
 
   Future<void> setWorkflowEnabled(String id, bool enabled) async {
     await _call('PATCH', '/workflows/$id', {'enabled': enabled});
+  }
+
+  Future<List<WorkflowRun>> listWorkflowRuns(String id) async {
+    final response = await _call(
+      'GET',
+      '/workflows/${Uri.encodeComponent(id)}/runs',
+    );
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List<dynamic>) {
+      throw const FormatException('Expected a workflow run list');
+    }
+
+    return decoded.map((item) {
+      if (item is! Map<String, dynamic>) {
+        throw const FormatException('Expected a workflow run object');
+      }
+      return WorkflowRun.fromJson(item);
+    }).toList(growable: false);
   }
 }

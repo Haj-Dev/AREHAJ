@@ -53,7 +53,7 @@ export default function Register({ onSubmit }: RegisterProps = {}) {
   async function fetchRegister(): Promise<void> {
     await register(email, password);
     setStatus("success");
-    setTimeout(() => (window.location.href = "/login"), 1000);
+    setTimeout(() => (window.location.href = "/login"), 5000);
   }
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>): Promise<void> {
