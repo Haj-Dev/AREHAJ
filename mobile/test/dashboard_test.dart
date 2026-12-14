@@ -22,6 +22,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Inbox triage'), findsOneWidget);
+    expect(find.text('vdev'), findsOneWidget);
     expect(find.text('Version 2 · Active'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byType(Switch), findsOneWidget);

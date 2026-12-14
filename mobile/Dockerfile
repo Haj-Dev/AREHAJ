@@ -1,6 +1,7 @@
 FROM plugfox/flutter:3.47.9-android
 # android-arm64 = real phones. Use android-x64 for an x86 emulator.
 ARG TARGET=android-arm64
+ARG RELEASE_TAG=dev
 WORKDIR /app
 RUN flutter create . --project-name app --platforms=android
 
@@ -19,6 +20,6 @@ RUN flutter build apk --release --target-platform ${TARGET}
 COPY pubspec.yaml ./
 COPY lib ./lib
 RUN flutter pub get && \
-    flutter build apk --release --target-platform ${TARGET}
+    flutter build apk --release --target-platform ${TARGET} --dart-define=RELEASE_TAG=${RELEASE_TAG}
 
 CMD ["cp", "/app/build/app/outputs/flutter-apk/app-release.apk", "/out/"]

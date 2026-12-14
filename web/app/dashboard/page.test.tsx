@@ -54,6 +54,7 @@ describe("Dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: "Inbox triage" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("WORKSPACE · dev")).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Add workflow" }),

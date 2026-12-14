@@ -1,5 +1,7 @@
 FROM docker.io/library/rust:1-slim-bookworm AS build
 WORKDIR /src
+ARG RELEASE_TAG=dev
+ENV RELEASE_TAG=${RELEASE_TAG}
 COPY Cargo.toml ./
 COPY src ./src
 RUN cargo build --release

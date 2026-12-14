@@ -76,6 +76,7 @@ async fn main() -> anyhow::Result<()> {
     // document is assembled from the same routers that serve the requests,
     // so its paths carry the prefix too.
     let (app, document) = OpenApiRouter::with_openapi(backend::openapi::ApiDoc::openapi())
+        .merge(backend::openapi::version_routes())
         .nest(backend::openapi::API_PREFIX, api_routes)
         .split_for_parts();
     let app = app.nest(

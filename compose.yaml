@@ -30,7 +30,10 @@ services:
 
   backend:
     image: ghcr.io/haj-dev/arehaj/backend:${RELEASE_TAG:-latest}
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
     pull_policy: always
     ports:
       - "8080:8080"
@@ -58,7 +61,10 @@ services:
 
   web:
     image: ghcr.io/haj-dev/arehaj/web:${RELEASE_TAG:-latest}
-    build: ./web
+    build:
+      context: ./web
+      args:
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
     pull_policy: always
     ports:
       - "8000:80"
@@ -73,6 +79,7 @@ services:
       dockerfile: Dockerfile
       args:
         TARGET: ${TARGET:-android-arm64} # android-x64 for an x86 emulator
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
     volumes:
       - ./out:/out:Z # :Z = SELinux relabel for podman, harmless on docker
 
