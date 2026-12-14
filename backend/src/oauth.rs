@@ -1,8 +1,7 @@
 use axum::{
     extract::{FromRef, Query, State},
     http::StatusCode,
-    response::{IntoResponse, Redirect, Response},
-    Json,
+    response::{Html, IntoResponse, Redirect, Response},
 };
 use axum_extra::extract::cookie::{Key, PrivateCookieJar};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -13,8 +12,7 @@ use chacha20poly1305::{
 };
 use chrono::{Duration, Utc};
 use reqwest::Url;
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use sqlx::{postgres::PgPool, Row};
 use std::env;
@@ -226,14 +224,6 @@ struct CallbackQuery {
     error: Option<String>,
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
-struct ConnectedAccount {
-    id: Uuid,
-    service_id: &'static str,
-    external_account: String,
-    status: &'static str,
-}
-
 /// Google redirects here; stores the user's encrypted Gmail tokens.
 #[utoipa::path(
     get,
@@ -241,7 +231,7 @@ struct ConnectedAccount {
     tag = "oauth",
     params(CallbackQuery),
     responses(
-        (status = 200, description = "Gmail connection stored", body = ConnectedAccount),
+        (status = 200, description = "Gmail connection stored; popup closes", body = String, content_type = "text/html"),
         (status = 400, description = "Missing, invalid, expired or reused state; authorization refused; or missing code", body = String, content_type = "text/plain"),
         (status = 403, description = "Google did not grant the required Gmail scopes", body = String, content_type = "text/plain"),
         (status = 500, description = "Persistence or encryption failure", body = String, content_type = "text/plain"),
@@ -251,7 +241,7 @@ struct ConnectedAccount {
 async fn google_oauth_callback(
     State(state): State<OAuthState>,
     Query(query): Query<CallbackQuery>,
-) -> Result<Json<ConnectedAccount>, (StatusCode, String)> {
+) -> Result<Response, (StatusCode, String)> {
     if !valid_oauth_state(&query.state) {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -399,14 +389,15 @@ async fn google_oauth_callback(
     .fetch_one(&state.db)
     .await
     .map_err(|_| internal_error())?;
-    let connection_id: Uuid = row.try_get("id").map_err(|_| internal_error())?;
+    let _: Uuid = row.try_get("id").map_err(|_| internal_error())?;
 
-    Ok(Json(ConnectedAccount {
-        id: connection_id,
-        service_id: "gmail",
-        external_account,
-        status: "active",
-    }))
+    Ok(Html(
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Google connected</title>\
+         <body><p>Google account connected. This window will close.</p>\
+         <script>window.close();</script></body></html>"
+            .to_owned(),
+    )
+    .into_response())
 }
 
 #[derive(Deserialize)]
@@ -489,12 +480,6 @@ fn upstream_error() -> (StatusCode, String) {
         StatusCode::BAD_GATEWAY,
         "Google OAuth request failed".to_owned(),
     )
-}
-
-impl IntoResponse for ConnectedAccount {
-    fn into_response(self) -> Response {
-        Json(json!(self)).into_response()
-    }
 }
 
 #[cfg(test)]

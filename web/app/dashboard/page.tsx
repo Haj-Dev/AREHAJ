@@ -9,6 +9,7 @@ import {
   type WorkflowService,
   type WorkflowSummary,
 } from "../lib/api";
+import { openGoogleOAuthPopup } from "../lib/oauth";
 
 function displayName(values: Record<string, string>, fallback: string) {
   return values.en ?? values.fr ?? Object.values(values)[0] ?? fallback;
@@ -323,8 +324,7 @@ export default function Dashboard({
                         <a
                           className={`service-connect-button ${activeConnections.length ? "is-secondary" : ""}`}
                           href={oauthStart}
-                          target="_blank"
-                          rel="noreferrer"
+                          onClick={openGoogleOAuthPopup}
                         >
                           {activeConnections.length
                             ? `Connect another ${provider} account`
