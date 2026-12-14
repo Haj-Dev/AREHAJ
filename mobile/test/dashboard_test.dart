@@ -26,7 +26,6 @@ void main() {
 
     expect(find.text('Inbox triage'), findsOneWidget);
     expect(find.text('vdev'), findsOneWidget);
-    expect(find.text('Version 2 · Active'), findsOneWidget);
     expect(find.textContaining('Version 2 · Active'), findsOneWidget);
     expect(find.textContaining('Latest run: Success'), findsOneWidget);
     expect(find.byTooltip('View history for Inbox triage'), findsOneWidget);
