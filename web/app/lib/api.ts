@@ -31,6 +31,7 @@ export const login = (email: string, password: string) =>
   api("/user/login", "POST", { email, password });
 export const logout = () => api("/user/logout", "POST");
 export const deleteMe = () => api("/user/delete_me", "DELETE");
+export const getSession = () => api("/session", "GET");
 
 export interface WorkflowSummary {
   id: string;

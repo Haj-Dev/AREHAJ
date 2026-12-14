@@ -7,10 +7,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ApiError,
   createWorkflow,
   deleteWorkflow,
   getWorkflow,
   getWorkflowCatalogue,
+  getSession,
   listConnections,
   listWorkflows,
   login,
@@ -19,6 +21,15 @@ import {
 import Router from "./Router";
 
 vi.mock("./lib/api", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
+  getSession: vi.fn(),
   listWorkflows: vi.fn(),
   login: vi.fn(),
   getWorkflowCatalogue: vi.fn(),
@@ -38,6 +49,9 @@ describe("Router", () => {
 
   it("opens the dashboard after a successful login", async () => {
     vi.mocked(login).mockResolvedValue(new Response());
+    vi.mocked(getSession).mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
     vi.mocked(listWorkflows).mockResolvedValue([]);
     vi.mocked(getWorkflowCatalogue).mockResolvedValue([]);
     vi.mocked(listConnections).mockResolvedValue([]);
@@ -59,6 +73,9 @@ describe("Router", () => {
   });
 
   it("opens the workflow editor from the dashboard create button", async () => {
+    vi.mocked(getSession).mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
     vi.mocked(listWorkflows).mockResolvedValue([]);
     vi.mocked(getWorkflowCatalogue).mockResolvedValue([]);
     vi.mocked(listConnections).mockResolvedValue([]);
@@ -74,7 +91,33 @@ describe("Router", () => {
     ).toBeInTheDocument();
   });
 
+  it("redirects a protected route to login when the session is unauthorized", async () => {
+    vi.mocked(getSession).mockRejectedValue(new ApiError(401, "Unauthorized"));
+    window.history.replaceState({}, "", "/dashboard");
+
+    render(<Router />);
+
+    expect(
+      await screen.findByRole("button", { name: "Sign in" }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("redirects unknown routes to the login page", async () => {
+    window.history.replaceState({}, "", "/does-not-exist");
+
+    render(<Router />);
+
+    expect(
+      await screen.findByRole("button", { name: "Sign in" }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
+  });
+
   it("opens the selected workflow in edit mode from the dashboard", async () => {
+    vi.mocked(getSession).mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
     vi.mocked(listWorkflows).mockResolvedValue([
       {
         id: "workflow-42",

@@ -13,6 +13,7 @@ import {
   type WorkflowService,
   type WorkflowView,
 } from "../lib/api";
+import { openGoogleOAuthPopup } from "../lib/oauth";
 
 type NodeKind = "action" | "reaction" | "condition";
 type ReactionNode = {
@@ -1069,8 +1070,7 @@ export default function EditWorkflow({
                       <a
                         className="editor-connect-link"
                         href="/api/v1/oauth/google/start"
-                        target="_blank"
-                        rel="noreferrer"
+                        onClick={openGoogleOAuthPopup}
                       >
                         Connect Google account <span aria-hidden="true">↗</span>
                       </a>
