@@ -75,8 +75,7 @@ export type WorkflowOperator =
   | "is_not_empty";
 
 export type WorkflowOperand =
-  | { ref: string }
-  | { literal: string | number | boolean | null };
+  { ref: string } | { literal: string | number | boolean | null };
 
 export interface WorkflowClause {
   left: WorkflowOperand;
@@ -128,7 +127,10 @@ export interface WorkflowNodeDescriptor {
 export interface WorkflowService {
   id: string;
   name: Record<string, string>;
-  auth: { kind: "none" } | { kind: "oauth2"; provider: string; scopes: string[] } | { kind: "api_key" };
+  auth:
+    | { kind: "none" }
+    | { kind: "oauth2"; provider: string; scopes: string[] }
+    | { kind: "api_key" };
   actions: WorkflowNodeDescriptor[];
   reactions: WorkflowNodeDescriptor[];
 }
@@ -168,7 +170,10 @@ export async function updateWorkflow(
   name: string,
   definition: WorkflowDefinition,
 ): Promise<void> {
-  await api(`/workflows/${encodeURIComponent(id)}`, "PUT", { name, definition });
+  await api(`/workflows/${encodeURIComponent(id)}`, "PUT", {
+    name,
+    definition,
+  });
 }
 
 export async function deleteWorkflow(id: string): Promise<void> {
@@ -178,4 +183,11 @@ export async function deleteWorkflow(id: string): Promise<void> {
 export async function listWorkflows(): Promise<WorkflowSummary[]> {
   const response = await api("/workflows", "GET");
   return (await response.json()) as WorkflowSummary[];
+}
+
+export async function setWorkflowEnabled(
+  id: string,
+  enabled: boolean,
+): Promise<void> {
+  await api(`/workflows/${encodeURIComponent(id)}`, "PATCH", { enabled });
 }

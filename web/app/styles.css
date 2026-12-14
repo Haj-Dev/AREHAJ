@@ -722,6 +722,10 @@ button:disabled {
   color: #777a8e;
 }
 
+.workflow-toggle {
+  flex: 0 0 auto;
+}
+
 .workflow-delete-prompt {
   color: #8d0927;
   font-size: 10px;
