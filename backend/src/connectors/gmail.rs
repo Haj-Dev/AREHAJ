@@ -25,10 +25,14 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     let reaction = SendEmail {
         descriptor: service.reactions[0].clone(),
     };
+    let forward = ForwardEmail {
+        descriptor: service.reactions[1].clone(),
+    };
 
     registry.register_service(service)?;
     registry.register_action(ActionImpl::Poll(Arc::new(action)))?;
     registry.register_reaction(Arc::new(reaction))?;
+    registry.register_reaction(Arc::new(forward))?;
     Ok(())
 }
 
@@ -94,6 +98,23 @@ fn service_descriptor() -> ServiceDescriptor {
             "ID du message envoye",
         )],
     };
+    let forward_email = ReactionDescriptor {
+        id: ReactionId("gmail.forward_email".to_owned()),
+        service: service.clone(),
+        version: 1,
+        description: localized(
+            "Forward a received email (plain text)",
+            "Transfer un e-mail recu (texte brut)",
+        ),
+        params: vec![param("to", ValueType::Email, true, "To", "Destinataire")],
+        outputs: vec![output(
+            "message_id",
+            ValueType::String,
+            true,
+            "Sent message ID",
+            "ID du message envoye",
+        )],
+    };
 
     ServiceDescriptor {
         id: service,
@@ -103,7 +124,7 @@ fn service_descriptor() -> ServiceDescriptor {
             scopes: vec![GMAIL_READ_SCOPE.to_owned(), GMAIL_SEND_SCOPE.to_owned()],
         },
         actions: vec![email_received],
-        reactions: vec![send_email],
+        reactions: vec![send_email, forward_email],
     }
 }
 
@@ -249,23 +270,84 @@ impl Reaction for SendEmail {
         let subject = required_string(&params, "subject")?;
         let body = required_string(&params, "body")?;
         let raw = build_raw_email(to, subject, body)?;
-        let response = ctx
-            .http
-            .post(format!("{GMAIL_API}/messages/send"))
-            .bearer_auth(token)
-            .json(&json!({ "raw": raw }))
-            .send()
-            .await
-            .map_err(network_error)?;
-        let sent: GmailSentMessage = response_json(response).await?;
-        let message_id = sent
-            .id
-            .ok_or_else(|| permanent("Gmail send response did not contain a message ID"))?;
-        Ok(BTreeMap::from([(
-            "message_id".to_owned(),
-            Value::String(message_id),
-        )]))
+        send_raw_email(ctx, token, raw).await
     }
+}
+
+struct ForwardEmail {
+    descriptor: ReactionDescriptor,
+}
+
+#[async_trait]
+impl Reaction for ForwardEmail {
+    fn descriptor(&self) -> &ReactionDescriptor {
+        &self.descriptor
+    }
+
+    async fn execute(
+        &self,
+        ctx: &ExecCtx<'_>,
+        params: ResolvedParams,
+    ) -> Result<Outputs, ConnectorError> {
+        let token = access_token(ctx)?;
+        let to = required_string(&params, "to")?;
+        let trigger = ctx
+            .trigger_payload
+            .ok_or_else(|| permanent("email forwarding requires an incoming email trigger"))?;
+        let raw = build_forwarded_email(to, trigger)?;
+        send_raw_email(ctx, token, raw).await
+    }
+}
+
+async fn send_raw_email(
+    ctx: &ExecCtx<'_>,
+    token: &str,
+    raw: String,
+) -> Result<Outputs, ConnectorError> {
+    let response = ctx
+        .http
+        .post(format!("{GMAIL_API}/messages/send"))
+        .bearer_auth(token)
+        .json(&json!({ "raw": raw }))
+        .send()
+        .await
+        .map_err(network_error)?;
+    let sent: GmailSentMessage = response_json(response).await?;
+    let message_id = sent
+        .id
+        .ok_or_else(|| permanent("Gmail send response did not contain a message ID"))?;
+    Ok(BTreeMap::from([(
+        "message_id".to_owned(),
+        Value::String(message_id),
+    )]))
+}
+
+fn build_forwarded_email(to: &str, trigger: &Outputs) -> Result<String, ConnectorError> {
+    let from = trigger
+        .get("from")
+        .and_then(|value| match value {
+            Value::String(value) => Some(value.as_str()),
+            _ => None,
+        })
+        .ok_or_else(|| permanent("incoming email did not contain a sender"))?;
+    let subject = trigger
+        .get("subject")
+        .and_then(|value| match value {
+            Value::String(value) => Some(value.as_str()),
+            _ => None,
+        })
+        .ok_or_else(|| permanent("incoming email did not contain a subject"))?;
+    let body = trigger
+        .get("body_text")
+        .and_then(|value| match value {
+            Value::String(value) => Some(value.as_str()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let forwarded_body = format!(
+        "---------- Forwarded message ---------\r\nFrom: {from}\r\nSubject: {subject}\r\n\r\n{body}"
+    );
+    build_raw_email(to, &format!("Fwd: {subject}"), &forwarded_body)
 }
 
 fn build_raw_email(to: &str, subject: &str, body: &str) -> Result<String, ConnectorError> {
@@ -611,6 +693,40 @@ mod tests {
     }
 
     #[test]
+    fn builds_forwarded_message_from_trigger_outputs() {
+        let trigger = Outputs::from([
+            (
+                "from".to_owned(),
+                Value::String("sender@example.com".to_owned()),
+            ),
+            (
+                "subject".to_owned(),
+                Value::String("Project update".to_owned()),
+            ),
+            (
+                "body_text".to_owned(),
+                Value::String("The project is on track.".to_owned()),
+            ),
+        ]);
+
+        let raw = build_forwarded_email("forward@example.com", &trigger).unwrap();
+        let decoded = String::from_utf8(URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
+        let forwarded_body = "---------- Forwarded message ---------\r\nFrom: sender@example.com\r\nSubject: Project update\r\n\r\nThe project is on track.";
+
+        assert!(decoded.starts_with("To: forward@example.com\r\nSubject: Fwd: Project update\r\n"));
+        let encoded_body = decoded
+            .split("\r\n\r\n")
+            .nth(1)
+            .unwrap()
+            .lines()
+            .collect::<String>();
+        assert_eq!(
+            String::from_utf8(STANDARD.decode(encoded_body).unwrap()).unwrap(),
+            forwarded_body
+        );
+    }
+
+    #[test]
     fn rejects_header_injection_and_multiple_recipients() {
         assert!(
             build_raw_email("person@example.com\r\nBcc: other@example.com", "Hi", "Body").is_err()
@@ -622,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn registers_both_connectors_in_the_catalogue() {
+    fn registers_gmail_trigger_and_email_reactions_in_the_catalogue() {
         let mut registry = Registry::default();
         register(&mut registry).unwrap();
 
@@ -631,5 +747,8 @@ mod tests {
         assert_eq!(services[0].id.0, "gmail");
         assert_eq!(services[0].actions[0].id.0, "gmail.email_received");
         assert_eq!(services[0].reactions[0].id.0, "gmail.send_email");
+        assert_eq!(services[0].reactions[1].id.0, "gmail.forward_email");
+        assert_eq!(services[0].reactions[1].params.len(), 1);
+        assert_eq!(services[0].reactions[1].params[0].key, "to");
     }
 }

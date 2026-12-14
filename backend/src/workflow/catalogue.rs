@@ -144,6 +144,7 @@ pub struct Credentials {
 
 pub struct ExecCtx<'a> {
     pub credentials: Option<&'a Credentials>,
+    pub trigger_payload: Option<&'a Outputs>,
     pub http: &'a Client,
     pub idempotency_key: Option<String>,
 }

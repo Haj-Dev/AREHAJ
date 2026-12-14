@@ -306,6 +306,11 @@ impl Executor {
             }
         }
 
+        let trigger_payload = state
+            .context
+            .values
+            .get(&NodeId("trigger".to_owned()))
+            .cloned();
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -313,6 +318,7 @@ impl Executor {
                 credentials: reaction
                     .connection_id
                     .and_then(|connection_id| credentials.get(&connection_id)),
+                trigger_payload: trigger_payload.as_ref(),
                 http: &self.http,
                 idempotency_key: Some(format!("{run_id}:{}", reaction.id.0)),
             };
@@ -644,6 +650,7 @@ mod tests {
     struct EchoReaction {
         descriptor: ReactionDescriptor,
         observed_key: Mutex<Option<String>>,
+        observed_trigger: Mutex<Option<Outputs>>,
     }
 
     #[async_trait]
@@ -658,6 +665,7 @@ mod tests {
             params: ResolvedParams,
         ) -> Result<Outputs, ConnectorError> {
             *self.observed_key.lock().unwrap() = context.idempotency_key.clone();
+            *self.observed_trigger.lock().unwrap() = context.trigger_payload.cloned();
             Ok(params)
         }
     }
@@ -682,6 +690,7 @@ mod tests {
         let reaction = Arc::new(EchoReaction {
             descriptor: descriptor.clone(),
             observed_key: Mutex::new(None),
+            observed_trigger: Mutex::new(None),
         });
         let mut registry = Registry::default();
         registry
@@ -741,8 +750,12 @@ mod tests {
         };
         let run_id = Uuid::new_v4();
         let executor = Executor::new(Arc::new(registry), ExecutorConfig::default()).unwrap();
+        let trigger_payload = Outputs::from([(
+            "subject".to_owned(),
+            Value::String("original subject".to_owned()),
+        )]);
         let outcome = executor
-            .execute(&workflow, Outputs::new(), run_id, &HashMap::new())
+            .execute(&workflow, trigger_payload.clone(), run_id, &HashMap::new())
             .await;
 
         assert!(outcome.succeeded);
@@ -752,6 +765,10 @@ mod tests {
         assert_eq!(
             *reaction.observed_key.lock().unwrap(),
             Some(format!("{run_id}:node_2"))
+        );
+        assert_eq!(
+            *reaction.observed_trigger.lock().unwrap(),
+            Some(trigger_payload)
         );
     }
 }

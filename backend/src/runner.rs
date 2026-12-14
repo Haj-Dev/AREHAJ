@@ -198,6 +198,7 @@ impl WorkflowRunner {
             credentials: job
                 .connection_id
                 .and_then(|connection_id| credentials.get(&connection_id)),
+            trigger_payload: None,
             http: &self.http,
             idempotency_key: None,
         };
