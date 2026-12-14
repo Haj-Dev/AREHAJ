@@ -9,11 +9,16 @@
 
 use axum::{response::Html, routing::get, Json, Router};
 use utoipa::OpenApi;
+use utoipa_axum::{router::OpenApiRouter, routes};
 
 /// Every route, the OpenAPI document and Swagger UI included, is served
 /// under this prefix. The web client (proxied by nginx or Vite on `/api`) and
 /// the mobile client both call it.
 pub const API_PREFIX: &str = "/api/v1";
+pub const RELEASE_TAG: &str = match option_env!("RELEASE_TAG") {
+    Some(tag) => tag,
+    None => "dev",
+};
 
 #[derive(OpenApi)]
 #[openapi(info(
@@ -21,6 +26,19 @@ pub const API_PREFIX: &str = "/api/v1";
     description = "Application server shared by the web and Android clients."
 ))]
 pub struct ApiDoc;
+
+#[utoipa::path(
+    get,
+    path = "/version",
+    responses((status = 200, description = "Release tag", content_type = "text/plain", body = String))
+)]
+async fn version() -> String {
+    RELEASE_TAG.to_owned()
+}
+
+pub fn version_routes() -> OpenApiRouter {
+    OpenApiRouter::new().routes(routes!(version))
+}
 
 const SWAGGER_UI: &str = r##"<!DOCTYPE html>
 <html lang="en">
@@ -88,5 +106,23 @@ mod tests {
         let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
         assert!(doc["openapi"].as_str().unwrap().starts_with("3."));
         assert_eq!(doc["info"]["title"], "AREHAJ API");
+    }
+
+    #[tokio::test]
+    async fn version_route_returns_release_tag() {
+        let (app, document) = version_routes().split_for_parts();
+        assert_documented(&document, "GET", "/version", 200, Some("text/plain"));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let response = reqwest::get(format!("http://{address}/version"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK);
+        assert_eq!(response.text().await.unwrap(), RELEASE_TAG);
     }
 }

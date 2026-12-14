@@ -11,6 +11,8 @@ import {
 } from "../lib/api";
 import { openGoogleOAuthPopup } from "../lib/oauth";
 
+const releaseTag = import.meta.env.VITE_RELEASE_TAG ?? "dev";
+
 function displayName(values: Record<string, string>, fallback: string) {
   return values.en ?? values.fr ?? Object.values(values)[0] ?? fallback;
 }
@@ -224,7 +226,7 @@ export default function Dashboard({
         <a className="dashboard-brand" href="/dashboard">
           AREHAJ
         </a>
-        <span className="dashboard-header-label">WORKSPACE</span>
+        <span className="dashboard-header-label">WORKSPACE · {releaseTag}</span>
       </header>
 
       <main className="dashboard-main">

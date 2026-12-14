@@ -50,6 +50,7 @@ jobs:
           context: backend
           file: backend/Dockerfile
           push: true
+          build-args: RELEASE_TAG=${{ needs.metadata.outputs.tag }}
           tags: |
             ghcr.io/${{ needs.metadata.outputs.repo }}/backend:${{ needs.metadata.outputs.tag }}
             ghcr.io/${{ needs.metadata.outputs.repo }}/backend:${{ github.sha }}
@@ -70,6 +71,7 @@ jobs:
           context: web
           file: web/Dockerfile
           push: true
+          build-args: RELEASE_TAG=${{ needs.metadata.outputs.tag }}
           tags: |
             ghcr.io/${{ needs.metadata.outputs.repo }}/web:${{ needs.metadata.outputs.tag }}
             ghcr.io/${{ needs.metadata.outputs.repo }}/web:${{ github.sha }}
@@ -77,13 +79,17 @@ jobs:
   # Build the Android APK with the same Dockerfile used by `docker compose`.
   # The Dockerfile generates the Android project and patches the manifest.
   build-mobile:
+    needs: metadata
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Build APK
         run: |
           mkdir -p out
-          docker build --build-arg TARGET=android-arm64 -t arehaj-mobile mobile
+          docker build \
+            --build-arg TARGET=android-arm64 \
+            --build-arg RELEASE_TAG=${{ needs.metadata.outputs.tag }} \
+            -t arehaj-mobile mobile
           docker run --rm -v "$PWD/out:/out" arehaj-mobile
       - uses: actions/upload-artifact@v4
         with:
