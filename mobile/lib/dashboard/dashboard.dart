@@ -5,11 +5,13 @@ import '../api_client.dart';
 class DashboardPage extends StatefulWidget {
   final Future<List<WorkflowSummary>> Function()? loadWorkflows;
   final Future<void> Function(String id, bool enabled)? setWorkflowEnabled;
+  final Future<List<WorkflowRun>> Function(String id)? loadWorkflowRuns;
 
   const DashboardPage({
     super.key,
     this.loadWorkflows,
     this.setWorkflowEnabled,
+    this.loadWorkflowRuns,
   });
 
   @override
@@ -88,6 +90,17 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  void _openHistory(WorkflowSummary workflow) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => WorkflowHistoryPage(
+          workflow: workflow,
+          loadWorkflowRuns: widget.loadWorkflowRuns,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -135,9 +148,16 @@ class _DashboardPageState extends State<DashboardPage> {
         final workflow = _workflows[index];
         return Card(
           child: SwitchListTile(
+            isThreeLine: true,
             title: Text(workflow.name),
             subtitle: Text(
-              'Version ${workflow.version} · ${workflow.enabled ? 'Active' : 'Disabled'}',
+              'Version ${workflow.version} · ${workflow.enabled ? 'Active' : 'Disabled'}\n'
+              'Latest run: ${runStatusLabel(workflow.latestRunStatus)}',
+            ),
+            secondary: IconButton(
+              tooltip: 'View history for ${workflow.name}',
+              onPressed: () => _openHistory(workflow),
+              icon: const Icon(Icons.history),
             ),
             value: workflow.enabled,
             onChanged: _updatingWorkflowIds.contains(workflow.id)
@@ -147,5 +167,116 @@ class _DashboardPageState extends State<DashboardPage> {
         );
       },
     );
+  }
+}
+
+String runStatusLabel(String? status) {
+  switch (status) {
+    case 'succeeded':
+      return 'Success';
+    case 'failed':
+      return 'Failed';
+    case 'no_action':
+      return 'No action';
+    case 'running':
+      return 'Running';
+    case 'queued':
+      return 'Queued';
+    default:
+      return 'No runs';
+  }
+}
+
+class WorkflowHistoryPage extends StatefulWidget {
+  final WorkflowSummary workflow;
+  final Future<List<WorkflowRun>> Function(String id)? loadWorkflowRuns;
+
+  const WorkflowHistoryPage({
+    super.key,
+    required this.workflow,
+    this.loadWorkflowRuns,
+  });
+
+  @override
+  State<WorkflowHistoryPage> createState() => _WorkflowHistoryPageState();
+}
+
+class _WorkflowHistoryPageState extends State<WorkflowHistoryPage> {
+  late final Future<List<WorkflowRun>> _runs =
+      (widget.loadWorkflowRuns ?? ApiClient.instance.listWorkflowRuns)(
+    widget.workflow.id,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('${widget.workflow.name} history')),
+      body: FutureBuilder<List<WorkflowRun>>(
+        future: _runs,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Could not load run history: ${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+          final runs = snapshot.data ?? const <WorkflowRun>[];
+          if (runs.isEmpty) {
+            return const Center(child: Text('No runs yet.'));
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: runs.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final run = runs[index];
+              final started = run.startedAt ?? run.createdAt;
+              return Card(
+                child: ListTile(
+                  leading: Icon(_statusIcon(run.status)),
+                  title: Text(runStatusLabel(run.status)),
+                  subtitle: Text(
+                    'Started ${_formatDate(started)}'
+                    '${run.finishedAt == null ? '' : '\nFinished ${_formatDate(run.finishedAt!)}'}'
+                    '${run.errorCode == null ? '' : '\n${run.errorCode}'}',
+                  ),
+                  isThreeLine: run.finishedAt != null || run.errorCode != null,
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  IconData _statusIcon(String status) {
+    switch (status) {
+      case 'succeeded':
+        return Icons.check_circle_outline;
+      case 'failed':
+        return Icons.error_outline;
+      case 'no_action':
+        return Icons.remove_circle_outline;
+      default:
+        return Icons.schedule;
+    }
+  }
+
+  String _formatDate(DateTime value) {
+    final local = value.toLocal();
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
   }
 }
