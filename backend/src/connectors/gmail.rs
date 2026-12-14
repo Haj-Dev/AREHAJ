@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
 use chrono::DateTime;
 use serde::Deserialize;
@@ -217,7 +217,9 @@ impl PollingAction for EmailReceived {
                 .await
                 .map_err(network_error)?;
             let message: GmailMessage = response_json(response).await?;
-            events.push(message_to_event(message)?);
+            if let Some(event) = message_to_event(message)? {
+                events.push(event);
+            }
         }
 
         Ok(PollResult {
@@ -298,7 +300,10 @@ fn build_raw_email(to: &str, subject: &str, body: &str) -> Result<String, Connec
     Ok(URL_SAFE_NO_PAD.encode(mime.as_bytes()))
 }
 
-fn message_to_event(message: GmailMessage) -> Result<Event, ConnectorError> {
+fn message_to_event(message: GmailMessage) -> Result<Option<Event>, ConnectorError> {
+    if message.label_ids.iter().any(|label| label == "SENT") {
+        return Ok(None);
+    }
     let message_id = message
         .id
         .ok_or_else(|| permanent("Gmail message response did not contain an ID"))?;
@@ -327,11 +332,11 @@ fn message_to_event(message: GmailMessage) -> Result<Event, ConnectorError> {
         outputs.insert("body_text".to_owned(), Value::String(body_text));
     }
 
-    Ok(Event {
+    Ok(Some(Event {
         key: message_id,
         occurred_at,
         payload: outputs,
-    })
+    }))
 }
 
 fn header_value(headers: &[GmailHeader], name: &str) -> Option<String> {
@@ -356,8 +361,7 @@ fn collect_text_and_attachments(
     }
     if part.mime_type.as_deref() == Some("text/plain") {
         if let Some(data) = &part.body.data {
-            let bytes = URL_SAFE_NO_PAD
-                .decode(data)
+            let bytes = decode_base64url(data)
                 .map_err(|_| permanent("Gmail message body was not valid base64url"))?;
             let decoded = String::from_utf8(bytes)
                 .map_err(|_| permanent("Gmail text body was not valid UTF-8"))?;
@@ -371,6 +375,12 @@ fn collect_text_and_attachments(
         collect_text_and_attachments(child, text, has_attachments)?;
     }
     Ok(())
+}
+
+fn decode_base64url(data: &str) -> Result<Vec<u8>, base64::DecodeError> {
+    URL_SAFE
+        .decode(data)
+        .or_else(|_| URL_SAFE_NO_PAD.decode(data))
 }
 
 fn access_token<'a>(ctx: &ExecCtx<'a>) -> Result<&'a str, ConnectorError> {
@@ -478,6 +488,8 @@ struct GmailMessageReference {
 struct GmailMessage {
     id: Option<String>,
     internal_date: Option<String>,
+    #[serde(default)]
+    label_ids: Vec<String>,
     payload: Option<GmailPart>,
 }
 
@@ -517,6 +529,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn decodes_padded_and_unpadded_base64url() {
+        assert_eq!(
+            decode_base64url(&URL_SAFE.encode("padded")).unwrap(),
+            b"padded"
+        );
+        assert_eq!(
+            decode_base64url(&URL_SAFE_NO_PAD.encode("unpadded")).unwrap(),
+            b"unpadded"
+        );
+    }
+
+    #[test]
     fn parses_received_message_outputs_and_attachment_flag() {
         let body = URL_SAFE_NO_PAD.encode("Invoice attached");
         let message: GmailMessage = serde_json::from_value(json!({
@@ -544,7 +568,7 @@ mod tests {
         }))
         .unwrap();
 
-        let event = message_to_event(message).unwrap();
+        let event = message_to_event(message).unwrap().unwrap();
         assert_eq!(event.key, "gmail-message-123");
         assert_eq!(
             event.payload.get("from"),
@@ -562,6 +586,19 @@ mod tests {
             event.payload.get("has_attachments"),
             Some(&Value::Bool(true))
         );
+    }
+
+    #[test]
+    fn ignores_sent_messages_as_trigger_events() {
+        let message: GmailMessage = serde_json::from_value(json!({
+            "id": "gmail-sent-message",
+            "internalDate": "1796661000000",
+            "labelIds": ["SENT"],
+            "payload": { "mimeType": "text/plain", "body": {} }
+        }))
+        .unwrap();
+
+        assert!(message_to_event(message).unwrap().is_none());
     }
 
     #[test]

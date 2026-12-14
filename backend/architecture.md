@@ -41,20 +41,21 @@ backend/
 
 | File | Responsibility |
 | --- | --- |
-| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, applies embedded SQLx migrations, loads cookie/OAuth secrets, registers Gmail connectors, mounts API routers, and serves HTTP on port `8080`. It also still contains the demo `GET /api/v1/hello` endpoint. Every route is served under `/api/v1` (`openapi::API_PREFIX`), the OpenAPI document included. |
-| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `openapi`, `store`, and `workflow` modules for the binary and tests. |
-| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /api/v1/openapi.json` and Swagger UI at `GET /api/v1/docs`. Every router is a `utoipa_axum` `OpenApiRouter`, so each route is registered together with its `#[utoipa::path]` operation and the document is assembled from the routers that serve requests. Route tests call `assert_documented` to fail when a response's status or media type is not in the document. |
+| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, loads cookie/OAuth secrets, registers Gmail connectors, starts the workflow runner, mounts API routers, and serves HTTP on port `8080`. Every route is served under `/api/v1` (`openapi::API_PREFIX`), the OpenAPI document included. It also still contains the demo `GET /api/v1/hello` endpoint. |
+| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `openapi`, `runner`, `store`, and `workflow` modules for the binary and tests. |
+| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /api/v1/openapi.json` and Swagger UI at `GET /api/v1/docs`. Application routes are registered with `utoipa_axum::OpenApiRouter` and `#[utoipa::path]`; the document and UI delivery routes are plain Axum routes. Route tests call `assert_documented` to fail when a tested response's status or media type is missing from the document. |
 | [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes under `/api/v1`: `GET /catalogue`, `GET /connections`, `POST /workflows/validate`, and the workflow routes `GET`/`POST /workflows` and `GET`/`PUT`/`PATCH`/`DELETE /workflows/{id}`. They are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
-| [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
-| [`src/store.rs`](src/store.rs) | PostgreSQL repository for creating workflows, adding immutable versions, reading the current owner-scoped workflow, loading connection summaries, and atomically allocating node IDs. These methods are not yet exposed as authenticated workflow CRUD routes. |
+| [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE and encrypted token storage; also provides the runner's credential vault for decrypting and refreshing Gmail access tokens. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
+| [`src/store.rs`](src/store.rs) | PostgreSQL repository for workflow CRUD, immutable versioning, trigger state, connections, and atomic node ID allocation. |
 | [`src/connectors/mod.rs`](src/connectors/mod.rs) | Connector module index. |
-| [`src/connectors/gmail.rs`](src/connectors/gmail.rs) | Gmail catalogue descriptors and executable connectors: `gmail.email_received` polls Gmail history and fetches messages; `gmail.send_email` builds MIME and sends it. Connector calls consume already-supplied access credentials; token decryption and refresh are not yet wired into run execution. |
+| [`src/connectors/gmail.rs`](src/connectors/gmail.rs) | Gmail catalogue descriptors and executable connectors: `gmail.email_received` polls Gmail history and fetches messages; `gmail.send_email` builds MIME and sends it. |
 | [`src/workflow/mod.rs`](src/workflow/mod.rs) | Public exports for workflow definitions, catalogue contracts, validation/compiled types, template parsing, and execution. Also includes the workflow unit-test module. |
 | [`src/workflow/definition.rs`](src/workflow/definition.rs) | Serde data model for workflow definitions: trigger, ordered sequences, reactions, nested conditions, predicate operands/operators, IDs, and references. Unknown fields are rejected on the definition structs. |
 | [`src/workflow/catalogue.rs`](src/workflow/catalogue.rs) | Service/action/reaction descriptors, value and parameter types, connector traits, connector errors, execution context, and the registry. The registry checks descriptors against executable connector implementations and only publishes registered implementations. |
 | [`src/workflow/template.rs`](src/workflow/template.rs) | Small parser for `{{ node_id.output_key }}` references. It returns literal/reference segments and rejects malformed references. |
 | [`src/workflow/validation.rs`](src/workflow/validation.rs) | Compiles a definition against the catalogue and user connection summaries. Checks structure limits, IDs, node visibility, params, templates, predicates, output types, and connection scopes; returns all validation errors or a compiled workflow. |
-| [`src/workflow/engine.rs`](src/workflow/engine.rs) | In-memory executor for compiled workflows: resolves values, evaluates predicates, executes only the selected branch, records step outcomes, enforces required outputs, and retries transient connector failures. It does not claim or persist queued runs and does not resume a run after a crash. |
+| [`src/workflow/engine.rs`](src/workflow/engine.rs) | Executor for compiled workflows: resolves values, evaluates predicates, executes only the selected branch, records step outcomes, enforces required outputs, and retries transient connector failures. |
+| [`src/runner.rs`](src/runner.rs) | Background worker that leases due polling triggers and queued runs, deduplicates trigger events, invokes the executor, and persists run and step outcomes. Expired run leases are retried; connectors should use the run/node idempotency key when supported. |
 | [`src/workflow/tests.rs`](src/workflow/tests.rs) | Unit tests for workflow parsing, compilation, reference scope, conditions, and runtime behavior. |
 
 ## Adding Connector Actions and Reactions
@@ -146,7 +147,7 @@ Before considering a connector ready, verify that:
 1. The PostgreSQL image runs `db/schema.sql` when creating a fresh data directory.
 2. `main.rs` creates a PostgreSQL pool using SQLx `PgConnectOptions` and retries while the database starts; it does not apply schema changes.
 3. Startup loads `SECRET_BYTES`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `CONNECTION_ENCRYPTION_KEY`.
-4. Gmail action/reaction implementations are registered in a `Registry` and supplied to the catalogue and validation API.
+4. Gmail action/reaction implementations are registered in a shared `Registry`; the runner starts polling active triggers and draining queued runs.
 5. The OAuth router and workflow API router are merged into the Axum application.
 
 OAuth connection flow:
@@ -248,7 +249,7 @@ Replace the connection ID and `cookies.txt` with the signed-in user's real Gmail
 
 The expected variables are listed in the repository's [`.env.example`](../.env.example):
 
-- `SECRET_BYTES`: 64-byte secret expected by the login branch's private cookie key.
+- `SECRET_BYTES`: 64-byte secret expected by the login flow's private cookie key.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: Google OAuth web-client credentials.
 - `GOOGLE_REDIRECT_URI`: registered callback URL, `/api/v1/oauth/google/callback`; HTTPS is required except for localhost development.
 - `CONNECTION_ENCRYPTION_KEY`: base64url without padding for a random 32-byte token-encryption key.
@@ -258,12 +259,9 @@ The OAuth callback URL must exactly match an authorized redirect URI in Google C
 
 ## Current Integration Boundaries
 
-- The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet. OAuth start therefore depends on that branch being merged or otherwise providing the same encrypted `id` cookie.
-- Workflow create and validation use the authenticated cookie user ID and the user's saved connection summaries. The login/register implementation exists on a separate branch and its routes are not mounted by this backend entry point yet, so clients cannot obtain the required cookie from this server until that auth integration is merged.
-- Workflow update/list/detail, connection list/delete, enable/disable, run history, and hook intake routes are not implemented.
+- The workflow runner currently supports polling triggers. Webhook actions need an intake route and subscription lifecycle before they can run.
+- Runs use leases and are retried after worker crashes; an external reaction may execute more than once if the process crashes before its outcome is persisted. Connector idempotency is important.
 - Database schema changes must be reflected in `db/schema.sql` and will only be applied automatically to newly initialized PostgreSQL data directories. Existing volumes require a deliberate, separately applied SQL update or recreation after backing up data. Keep the corresponding files in `charts/arehaj/files/` in sync.
-- OAuth stores encrypted Gmail tokens, but no Vault currently decrypts/refreshes them for Gmail connector calls.
-- The in-memory executor is not driven by a scheduler or durable queue. Polling `gmail.email_received` is implemented as a connector, but no scheduled service invokes it yet.
 - Startup currently reads standard PostgreSQL environment variables through `PgConnectOptions`; verify the backend container provides matching `PGHOST`, `PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings (Compose currently declares `DATABASE_URL`).
 
 ## Development Checks
