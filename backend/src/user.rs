@@ -118,25 +118,51 @@ pub async fn register(
     };
 
     let string = Alphanumeric.sample_string(&mut rand::rng(), 255);
-
-    match sqlx::query("INSERT INTO users (email, password, verify_hash) VALUES ($1, $2, $3)")
-        .bind(&email)
-        .bind(hash)
-        .bind(&string)
-        .execute(&state.db)
+    let mut transaction = state
+        .db
+        .begin()
         .await
-    {
-        Ok(_) => {}
-        Err(e)
-            if let Some(error) = e.as_database_error()
-                && error.is_unique_violation() =>
-        {
-            return Err((StatusCode::CONFLICT, "email already exists!".to_string()))
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
+
+    let inserted = sqlx::query(
+        "INSERT INTO users (email, password, verify_hash) VALUES ($1, $2, $3) \
+         ON CONFLICT (email) DO NOTHING",
+    )
+    .bind(&email)
+    .bind(&hash)
+    .bind(&string)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
+
+    if inserted.rows_affected() == 0 {
+        let existing =
+            sqlx::query("SELECT password, verified FROM users WHERE email = $1 FOR UPDATE")
+                .bind(&email)
+                .fetch_optional(&mut *transaction)
+                .await
+                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?
+                .ok_or((StatusCode::CONFLICT, "email already exists!".to_string()))?;
+        let existing_password: String = existing
+            .try_get("password")
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
+        let verified: bool = existing
+            .try_get("verified")
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
+
+        if verified || !verify_password(&password, &existing_password) {
+            return Err((StatusCode::CONFLICT, "email already exists!".to_string()));
         }
-        Err(e) => return Err((StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e))),
+
+        sqlx::query("UPDATE users SET verify_hash = $2 WHERE email = $1")
+            .bind(&email)
+            .bind(&string)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
     }
 
-    send_verification_email(
+    if let Err(error) = send_verification_email(
         &email,
         &format!(
             "{}/api/v1/user/verify?email={}&token={}",
@@ -146,7 +172,18 @@ pub async fn register(
         ),
     )
     .await
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
+    {
+        eprintln!("Verification email delivery failed: {error:#}");
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "verification email could not be sent; try again".to_owned(),
+        ));
+    }
+
+    transaction
+        .commit()
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("error: {}", e)))?;
     Ok(Json(json!({ "message": "Registered successfully!" })))
 }
 

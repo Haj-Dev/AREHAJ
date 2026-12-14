@@ -665,6 +665,61 @@ button:disabled {
   font-size: 13px;
 }
 
+.workflow-run-summary {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.workflow-run-label {
+  color: #777a8e;
+  font-size: 11px;
+}
+
+.workflow-run-status {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.workflow-run-status.is-success {
+  background: #e8f4e4;
+  color: #315d25;
+}
+
+.workflow-run-status.is-failed {
+  background: #fce8ec;
+  color: #a42a43;
+}
+
+.workflow-run-status.is-no-action {
+  background: #fff3d8;
+  color: #80570d;
+}
+
+.workflow-run-status.is-pending,
+.workflow-run-status.is-empty {
+  background: var(--surface0);
+  color: #55596f;
+}
+
+.workflow-history-link {
+  color: #8c5c13;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.workflow-history-link:hover {
+  color: #5c3b0d;
+}
+
 .workflow-status {
   flex: 0 0 auto;
   padding: 6px 9px;
@@ -760,6 +815,11 @@ button:disabled {
     flex-wrap: wrap;
   }
 
+  .workflow-run-summary {
+    order: 2;
+    width: 100%;
+  }
+
   .workflow-card-actions {
     width: 100%;
     margin-left: 0;
@@ -768,6 +828,70 @@ button:disabled {
   .workflow-delete-prompt {
     flex: 1;
   }
+}
+
+.history-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  color: #6c6f85;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.history-back-link:hover {
+  color: var(--text);
+}
+
+.history-back-link span {
+  font-size: 18px;
+}
+
+.run-history-section {
+  border-top: 1px solid var(--surface0);
+}
+
+.run-history-table-wrap {
+  overflow-x: auto;
+}
+
+.run-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #f8f8fa;
+  text-align: left;
+}
+
+.run-history-table th,
+.run-history-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--surface0);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.run-history-table th {
+  color: #777a8e;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.run-history-table td {
+  color: #4c4f69;
+}
+
+.run-history-table .run-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #777a8e;
+}
+
+.run-history-footnote {
+  margin: 12px 0 0;
+  color: #777a8e;
+  font-size: 11px;
 }
 
 .workflow-editor {

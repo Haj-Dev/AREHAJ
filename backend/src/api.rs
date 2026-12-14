@@ -97,8 +97,20 @@ struct WorkflowListItem {
     version: i32,
     /// The trigger's action id, such as `gmail.email_received`.
     trigger_action: Option<String>,
+    latest_run_status: Option<String>,
+    latest_run_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct WorkflowRunView {
+    id: Uuid,
+    status: String,
+    error_code: Option<String>,
+    created_at: DateTime<Utc>,
+    started_at: Option<DateTime<Utc>>,
+    finished_at: Option<DateTime<Utc>>,
 }
 
 /// A connected account, without its tokens.
@@ -130,6 +142,7 @@ pub fn routes(registry: Arc<Registry>, db: PgPool, cookie_key: Key) -> OpenApiRo
         .routes(routes!(list_connections))
         .routes(routes!(validate_workflow))
         .routes(routes!(list_workflows, create_workflow))
+        .routes(routes!(list_workflow_runs))
         .routes(routes!(
             get_workflow,
             update_workflow,
@@ -267,8 +280,49 @@ async fn list_workflows(
                 enabled: workflow.enabled,
                 version: workflow.version,
                 trigger_action: workflow.trigger_action,
+                latest_run_status: workflow.latest_run_status,
+                latest_run_at: workflow.latest_run_at,
                 created_at: workflow.created_at,
                 updated_at: workflow.updated_at,
+            })
+            .collect(),
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/workflows/{id}/runs",
+    tag = "workflows",
+    params(("id" = Uuid, Path, description = "Workflow id")),
+    responses(
+        (status = 200, description = "The latest 100 runs for the workflow", body = Vec<WorkflowRunView>),
+        (status = 400, description = "`id` is not a UUID", body = String, content_type = "text/plain"),
+        (status = 401, description = "Missing or invalid login cookie, or unknown user; `errors` is empty", body = ValidationResponse),
+        (status = 404, description = "The user has no such workflow; `errors` is empty", body = ValidationResponse),
+        (status = 500, description = "Database failure", body = ValidationResponse)
+    )
+)]
+async fn list_workflow_runs(
+    State(state): State<ApiState>,
+    jar: PrivateCookieJar,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<WorkflowRunView>>, ApiError> {
+    let user_id = require_user(&state, &jar).await?;
+    load_workflow(&state, id, user_id).await?;
+    let runs = state
+        .store()
+        .runs(id, user_id)
+        .await
+        .map_err(|_| internal("could not load workflow run history"))?;
+    Ok(Json(
+        runs.into_iter()
+            .map(|run| WorkflowRunView {
+                id: run.id,
+                status: run.status,
+                error_code: run.error_code,
+                created_at: run.created_at,
+                started_at: run.started_at,
+                finished_at: run.finished_at,
             })
             .collect(),
     ))

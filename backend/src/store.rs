@@ -31,8 +31,20 @@ pub struct WorkflowSummary {
     pub enabled: bool,
     pub version: i32,
     pub trigger_action: Option<String>,
+    pub latest_run_status: Option<String>,
+    pub latest_run_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StoredRun {
+    pub id: Uuid,
+    pub status: String,
+    pub error_code: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug)]
@@ -226,13 +238,29 @@ impl WorkflowStore {
 
     pub async fn list(&self, user_id: i32) -> Result<Vec<WorkflowSummary>> {
         let rows = sqlx::query(
-            "SELECT w.id, w.name, w.enabled, w.created_at, w.updated_at, v.version, \
-                    t.action_id \
-               FROM workflows w \
-               JOIN workflow_versions v ON v.id = w.current_version_id \
-               LEFT JOIN trigger_state t ON t.workflow_id = w.id \
-              WHERE w.user_id = $1 \
-              ORDER BY w.updated_at DESC, w.id",
+            r#"
+                SELECT w.id, w.name, w.enabled, w.created_at, w.updated_at, v.version,
+                       t.action_id, latest.status AS latest_run_status,
+                       latest.created_at AS latest_run_at
+                  FROM workflows w
+                  JOIN workflow_versions v ON v.id = w.current_version_id
+                  LEFT JOIN trigger_state t ON t.workflow_id = w.id
+                  LEFT JOIN LATERAL (
+                       SELECT CASE
+                                  WHEN r.status = 'succeeded' AND NOT EXISTS (
+                                      SELECT 1 FROM run_steps rs
+                                       WHERE rs.run_id = r.id AND rs.status = 'succeeded'
+                                  ) THEN 'no_action'
+                                  ELSE r.status
+                              END AS status, r.created_at
+                         FROM runs r
+                        WHERE r.workflow_id = w.id
+                        ORDER BY r.created_at DESC
+                        LIMIT 1
+                  ) latest ON true
+                 WHERE w.user_id = $1
+                 ORDER BY w.updated_at DESC, w.id
+            "#,
         )
         .bind(user_id)
         .fetch_all(&self.db)
@@ -245,8 +273,47 @@ impl WorkflowStore {
                     enabled: row.try_get("enabled")?,
                     version: row.try_get("version")?,
                     trigger_action: row.try_get("action_id")?,
+                    latest_run_status: row.try_get("latest_run_status")?,
+                    latest_run_at: row.try_get("latest_run_at")?,
                     created_at: row.try_get("created_at")?,
                     updated_at: row.try_get("updated_at")?,
+                })
+            })
+            .collect()
+    }
+
+    pub async fn runs(&self, workflow_id: Uuid, user_id: i32) -> Result<Vec<StoredRun>> {
+        let rows = sqlx::query(
+            r#"
+                SELECT r.id,
+                       CASE
+                           WHEN r.status = 'succeeded' AND NOT EXISTS (
+                               SELECT 1 FROM run_steps rs
+                                WHERE rs.run_id = r.id AND rs.status = 'succeeded'
+                           ) THEN 'no_action'
+                           ELSE r.status
+                       END AS status,
+                       r.error_code, r.created_at, r.started_at, r.finished_at
+                  FROM runs r
+                  JOIN workflows w ON w.id = r.workflow_id
+                 WHERE r.workflow_id = $1 AND w.user_id = $2
+                 ORDER BY r.created_at DESC
+                 LIMIT 100
+            "#,
+        )
+        .bind(workflow_id)
+        .bind(user_id)
+        .fetch_all(&self.db)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(StoredRun {
+                    id: row.try_get("id")?,
+                    status: row.try_get("status")?,
+                    error_code: row.try_get("error_code")?,
+                    created_at: row.try_get("created_at")?,
+                    started_at: row.try_get("started_at")?,
+                    finished_at: row.try_get("finished_at")?,
                 })
             })
             .collect()

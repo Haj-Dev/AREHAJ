@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, getSession } from "./lib/api";
 import Dashboard from "./dashboard/page";
 import EditWorkflow from "./edit/page";
+import WorkflowHistory from "./history/page";
 import Login from "./login/page";
 import Register from "./register/page";
 
@@ -11,15 +12,19 @@ export default function Router() {
     "authenticated" | "error" | null
   >(null);
   const normalizedPath = path.replace(/\/+$/, "") || "/";
+  const workflowEditMatch = normalizedPath.match(/^\/edit\/([^/]+)$/);
+  const workflowHistoryMatch = normalizedPath.match(/^\/history\/([^/]+)$/);
   const requiresAuth =
-    normalizedPath === "/dashboard" || normalizedPath === "/edit";
-  const isKnownPath = [
-    "/",
-    "/login",
-    "/register",
-    "/dashboard",
-    "/edit",
-  ].includes(normalizedPath);
+    normalizedPath === "/dashboard" ||
+    normalizedPath === "/edit" ||
+    workflowEditMatch !== null ||
+    workflowHistoryMatch !== null;
+  const isKnownPath =
+    ["/", "/login", "/register", "/dashboard", "/edit"].includes(
+      normalizedPath,
+    ) ||
+    workflowEditMatch !== null ||
+    workflowHistoryMatch !== null;
 
   useEffect(() => {
     const handlePopState = () => setPath(window.location.pathname);
@@ -79,13 +84,23 @@ export default function Router() {
         onEditWorkflow={(workflowId) =>
           navigate(`/edit/${encodeURIComponent(workflowId)}`)
         }
+        onHistoryWorkflow={(workflowId) =>
+          navigate(`/history/${encodeURIComponent(workflowId)}`)
+        }
+      />
+    );
+  }
+  if (workflowHistoryMatch) {
+    return (
+      <WorkflowHistory
+        workflowId={decodeURIComponent(workflowHistoryMatch[1])}
+        onBack={() => navigate("/dashboard")}
       />
     );
   }
   if (normalizedPath === "/edit") {
     return <EditWorkflow onBack={() => navigate("/dashboard")} />;
   }
-  const workflowEditMatch = normalizedPath.match(/^\/edit\/([^/]+)$/);
   if (workflowEditMatch) {
     return (
       <EditWorkflow
