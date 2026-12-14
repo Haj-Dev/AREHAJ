@@ -14,6 +14,7 @@ import {
   getWorkflowCatalogue,
   getSession,
   listConnections,
+  listWorkflowRuns,
   listWorkflows,
   login,
   updateWorkflow,
@@ -34,6 +35,7 @@ vi.mock("./lib/api", () => ({
   login: vi.fn(),
   getWorkflowCatalogue: vi.fn(),
   listConnections: vi.fn(),
+  listWorkflowRuns: vi.fn(),
   createWorkflow: vi.fn(),
   getWorkflow: vi.fn(),
   updateWorkflow: vi.fn(),
@@ -101,6 +103,46 @@ describe("Router", () => {
       await screen.findByRole("button", { name: "Sign in" }),
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe("/");
+  });
+
+  it("protects direct workflow edit URLs with the session check", async () => {
+    vi.mocked(getSession).mockRejectedValue(new ApiError(401, "Unauthorized"));
+    window.history.replaceState({}, "", "/edit/workflow-42");
+
+    render(<Router />);
+
+    expect(
+      await screen.findByRole("button", { name: "Sign in" }),
+    ).toBeInTheDocument();
+    expect(getSession).toHaveBeenCalledOnce();
+    expect(window.location.pathname).toBe("/");
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("loads run history from a protected workflow history URL", async () => {
+    vi.mocked(getSession).mockResolvedValue(
+      new Response(null, { status: 204 }),
+    );
+    vi.mocked(getWorkflow).mockResolvedValue({
+      id: "workflow-42",
+      name: "Inbox triage",
+      enabled: true,
+      version: 1,
+      definition: {
+        schema_version: 1,
+        trigger: { action: "mail.received", params: {} },
+        body: { steps: [] },
+      },
+    });
+    vi.mocked(listWorkflowRuns).mockResolvedValue([]);
+    window.history.replaceState({}, "", "/history/workflow-42");
+
+    render(<Router />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Inbox triage" }),
+    ).toBeInTheDocument();
+    expect(listWorkflowRuns).toHaveBeenCalledWith("workflow-42");
   });
 
   it("redirects unknown routes to the login page", async () => {

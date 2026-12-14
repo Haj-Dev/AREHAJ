@@ -39,8 +39,19 @@ export interface WorkflowSummary {
   enabled: boolean;
   version: number;
   trigger_action: string | null;
+  latest_run_status?: string | null;
+  latest_run_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface WorkflowRun {
+  id: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "no_action";
+  error_code: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
 }
 
 export interface WorkflowDefinition {
@@ -184,6 +195,14 @@ export async function deleteWorkflow(id: string): Promise<void> {
 export async function listWorkflows(): Promise<WorkflowSummary[]> {
   const response = await api("/workflows", "GET");
   return (await response.json()) as WorkflowSummary[];
+}
+
+export async function listWorkflowRuns(id: string): Promise<WorkflowRun[]> {
+  const response = await api(
+    `/workflows/${encodeURIComponent(id)}/runs`,
+    "GET",
+  );
+  return (await response.json()) as WorkflowRun[];
 }
 
 export async function setWorkflowEnabled(

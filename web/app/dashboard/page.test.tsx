@@ -44,6 +44,7 @@ describe("Dashboard", () => {
         enabled: true,
         version: 2,
         trigger_action: "gmail.email_received",
+        latest_run_status: "succeeded",
         created_at: "2026-01-01T00:00:00Z",
         updated_at: "2026-01-02T00:00:00Z",
       },
@@ -55,9 +56,43 @@ describe("Dashboard", () => {
       await screen.findByRole("heading", { name: "Inbox triage" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(screen.getByText("Success")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "View history for Inbox triage" }),
+    ).toHaveAttribute("href", "/history/workflow-1");
     expect(
       screen.getByRole("button", { name: "Add workflow" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows failed and no-action outcomes for the latest run", async () => {
+    vi.mocked(listWorkflows).mockResolvedValue([
+      {
+        id: "workflow-2",
+        name: "Failed workflow",
+        enabled: true,
+        version: 1,
+        trigger_action: null,
+        latest_run_status: "failed",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      },
+      {
+        id: "workflow-3",
+        name: "Quiet workflow",
+        enabled: true,
+        version: 1,
+        trigger_action: null,
+        latest_run_status: "no_action",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+      },
+    ]);
+
+    render(<Dashboard />);
+
+    expect(await screen.findByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText("No action")).toBeInTheDocument();
   });
 
   it("shows an empty state when there are no workflows", async () => {
