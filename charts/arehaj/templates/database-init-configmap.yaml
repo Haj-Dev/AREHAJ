@@ -7,6 +7,6 @@ metadata:
     {{- include "arehaj.labels" . | nindent 4 }}
     app.kubernetes.io/component: database
 data:
-  init.sql: |
-    {{- .Files.Get "files/init.sql" | nindent 4 }}
+  00-schema.sql: |
+    {{- .Files.Get "files/schema.sql" | nindent 4 }}
 {{- end }}

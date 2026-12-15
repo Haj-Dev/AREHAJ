@@ -35,6 +35,29 @@ kind load docker-image arehaj/backend:local arehaj/web:local
 helm install arehaj charts/arehaj -f charts/arehaj/values-local.yaml
 ```
 
+The API also needs application credentials in a Kubernetes Secret. For a local
+smoke test, create one before installing; placeholder Google credentials let
+the API start, but Google sign-in will not work until you use real credentials.
+The redirect URI must match the one registered with Google OAuth.
+
+```sh
+kubectl create secret generic arehaj-api-credentials \\
+  --from-literal=SECRET_BYTES="$(openssl rand -hex 32)" \\
+  --from-literal=GOOGLE_CLIENT_ID=local-test \\
+  --from-literal=GOOGLE_CLIENT_SECRET=local-test \\
+  --from-literal=GOOGLE_REDIRECT_URI=http://localhost:8080/api/v1/oauth/google/callback \\
+  --from-literal=CONNECTION_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+
+helm upgrade --install arehaj charts/arehaj \\
+  -f charts/arehaj/values-local.yaml \\
+  --set api.existingSecret=arehaj-api-credentials
+```
+
+`SECRET_BYTES` must be 64 bytes. `CONNECTION_ENCRYPTION_KEY` must be a
+base64url-encoded 32-byte key without padding. Keep the Secret stable across
+upgrades so existing login cookies and encrypted connection tokens remain
+usable.
+
 For k3d, use `k3d image import arehaj/backend:local arehaj/web:local`.
 For minikube, use `minikube image load arehaj/backend:local` and
 `minikube image load arehaj/web:local`.

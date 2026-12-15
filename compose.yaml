@@ -21,7 +21,7 @@ services:
       # Postgres 18+ stores data in a version-specific subdirectory, so the
       # volume must be mounted at /var/lib/postgresql (not .../data).
       - db-data:/var/lib/postgresql
-      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/00-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -30,17 +30,26 @@ services:
 
   backend:
     image: ghcr.io/haj-dev/arehaj/backend:${RELEASE_TAG:-latest}
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
     pull_policy: always
     ports:
       - "8080:8080"
     environment:
+      # The backend reads the standard libpq PG* variables (PgConnectOptions::new()),
+      # like the Helm chart's configmap. It does not read DATABASE_URL.
       PGHOST: db
       PGPORT: 5432
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
       SECRET_BYTES: ${SECRET_BYTES}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI}
+      CONNECTION_ENCRYPTION_KEY: ${CONNECTION_ENCRYPTION_KEY}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME}
@@ -52,7 +61,10 @@ services:
 
   web:
     image: ghcr.io/haj-dev/arehaj/web:${RELEASE_TAG:-latest}
-    build: ./web
+    build:
+      context: ./web
+      args:
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
     pull_policy: always
     ports:
       - "8000:80"
@@ -67,6 +79,7 @@ services:
       dockerfile: Dockerfile
       args:
         TARGET: ${TARGET:-android-arm64} # android-x64 for an x86 emulator
+        RELEASE_TAG: ${RELEASE_TAG:-dev}
     volumes:
       - ./out:/out:Z # :Z = SELinux relabel for podman, harmless on docker
 

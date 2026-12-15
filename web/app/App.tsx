@@ -17,7 +17,7 @@ export default function App() {
     setError(null);
     try {
       const res = await fetch(
-        `${API_URL}/api/hello?${new URLSearchParams({ name })}`,
+        `${API_URL}/api/v1/hello?${new URLSearchParams({ name })}`,
         { signal: AbortSignal.timeout(5000) },
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -1,6 +1,6 @@
 FROM docker.io/library/postgres:19-alpine
 
-COPY init.sql /docker-entrypoint-initdb.d/init.sql
+COPY schema.sql /docker-entrypoint-initdb.d/schema.sql
 
 COPY backup.sh /usr/bin/backup.sh
 COPY cleanup_logs.sh /usr/bin/cleanup_logs.sh

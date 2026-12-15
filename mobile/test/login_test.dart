@@ -7,6 +7,10 @@ void main() {
     LoginPayload? submitted;
     await tester.pumpWidget(
       MaterialApp(
+        routes: {
+          '/dashboard': (_) =>
+              const Scaffold(body: Center(child: Text('Workflows'))),
+        },
         home: LoginPage(
           onSubmit: (payload) async {
             submitted = payload;
@@ -36,7 +40,7 @@ void main() {
 
     expect(submitted?.email, 'ada@example.com');
     expect(submitted?.password, 'correct-password');
-    expect(find.text('Signed in successfully.'), findsOneWidget);
+    expect(find.text('Workflows'), findsOneWidget);
   });
 
   testWidgets('shows an error when sign-in fails', (tester) async {

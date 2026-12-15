@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'dashboard/dashboard.dart';
 import 'login/login.dart';
 import 'register/register.dart';
 
@@ -15,6 +16,7 @@ class MyApp extends StatelessWidget {
       routes: {
         '/register': (_) => const RegisterPage(),
         '/login': (_) => const LoginPage(),
+        '/dashboard': (_) => const DashboardPage(),
       },
     );
   }

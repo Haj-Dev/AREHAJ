@@ -56,7 +56,8 @@ Render a component image. Expects a dict with "root" and "image".
 {{- if .root.Values.global.imageRegistry }}
 {{- $repository = printf "%s/%s" .root.Values.global.imageRegistry .image.repository }}
 {{- end }}
-{{- printf "%s:%s" $repository (default .root.Chart.AppVersion .image.tag) }}
+{{- /* toString: numeric tags such as 20261208 arrive as numbers from --set or YAML. */}}
+{{- printf "%s:%s" $repository (toString (default .root.Chart.AppVersion .image.tag)) }}
 {{- end }}
 
 {{/*

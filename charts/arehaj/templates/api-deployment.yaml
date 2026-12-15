@@ -36,6 +36,10 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "arehaj.fullname" . }}-api
+            {{- with .Values.api.existingSecret }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
           env:
             - name: PGPASSWORD
               valueFrom:

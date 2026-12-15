@@ -1,5 +1,7 @@
 FROM docker.io/library/node:22-alpine AS build
 WORKDIR /app
+ARG RELEASE_TAG=dev
+ENV VITE_RELEASE_TAG=${RELEASE_TAG}
 COPY package.json package-lock.json* ./
 RUN npm install
 COPY . .

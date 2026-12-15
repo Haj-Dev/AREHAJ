@@ -6,7 +6,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Status = "idle" | "submitting" | "success" | "error";
 type TouchedFields = { email?: boolean; password?: boolean };
 
-export default function Login() {
+interface LoginProps {
+  onSuccess?: () => void;
+}
+
+export default function Login({ onSuccess }: LoginProps = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -37,6 +41,7 @@ export default function Login() {
     try {
       await login(email, password);
       setStatus("success");
+      onSuccess?.();
     } catch (error: unknown) {
       console.error(error);
       setStatus("error");
@@ -90,7 +95,9 @@ export default function Login() {
                 placeholder="you@company.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+                onBlur={() =>
+                  setTouched((current) => ({ ...current, email: true }))
+                }
                 aria-invalid={Boolean(emailError)}
                 aria-describedby={emailError ? "mrd-email-error" : undefined}
               />
@@ -106,7 +113,9 @@ export default function Login() {
             <label className="mrd-label" htmlFor="mrd-password">
               Password
             </label>
-            <div className={`mrd-input-row ${passwordError ? "has-error" : ""}`}>
+            <div
+              className={`mrd-input-row ${passwordError ? "has-error" : ""}`}
+            >
               <input
                 id="mrd-password"
                 className="mrd-input"
@@ -119,7 +128,9 @@ export default function Login() {
                   setTouched((current) => ({ ...current, password: true }))
                 }
                 aria-invalid={Boolean(passwordError)}
-                aria-describedby={passwordError ? "mrd-password-error" : undefined}
+                aria-describedby={
+                  passwordError ? "mrd-password-error" : undefined
+                }
               />
               <button
                 type="button"

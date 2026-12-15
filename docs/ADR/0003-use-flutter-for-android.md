@@ -69,7 +69,7 @@ Keep signing credentials and server secrets out of the repository and applicatio
 
 ## References
 
-- [Android frontend comparative study](../comparative%20studies/Frontend-Language-Comparison.md)
+- [Android frontend comparative study](../comparative_studies/Frontend-Language-Comparison.md)
 - [ADR-0001: Rust backend](0001-use-rust-for-backend.md)
 - [ADR-0002: React with TypeScript web frontend](0002-use-react-with-typescript-for-web-frontend.md)
 - [ADR-0004: PostgreSQL database](0004-use-postgresql-for-database.md)
