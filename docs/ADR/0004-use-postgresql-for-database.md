@@ -72,7 +72,7 @@ Before production:
 
 ## References
 
-- [Database comparative study](../comparative%20studies/Database-Comparison.md)
+- [Database comparative study](../comparative_studies/Database-Comparison.md)
 - [ADR-0001: Rust backend](0001-use-rust-for-backend.md)
 - [ADR-0002: React with TypeScript web frontend](0002-use-react-with-typescript-for-web-frontend.md)
 - [ADR-0003: Flutter Android application](0003-use-flutter-for-android.md)

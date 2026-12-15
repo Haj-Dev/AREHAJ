@@ -66,7 +66,7 @@ Select those tools separately. Add API contract tests, integration tests with Po
 
 ## References
 
-- [Backend comparative study](../comparative%20studies/Backend-Language-Comparison.md)
+- [Backend comparative study](../comparative_studies/Backend-Language-Comparison.md)
 - [ADR-0002: React with TypeScript web frontend](0002-use-react-with-typescript-for-web-frontend.md)
 - [ADR-0003: Flutter Android application](0003-use-flutter-for-android.md)
 - [ADR-0004: PostgreSQL database](0004-use-postgresql-for-database.md)
