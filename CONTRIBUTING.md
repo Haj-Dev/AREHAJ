@@ -39,6 +39,17 @@ To install them, run:
 git config core.hooksPath .githooks
 ```
 
+## Extending AREHAJ
+
+Read the [architecture overview](docs/architecture.md) first.
+
+- **Services, Actions and REActions**: follow
+  [Adding Connector Actions and Reactions](backend/architecture.md#adding-connector-actions-and-reactions).
+- **Workflow nodes and the workflow model**: see
+  [ADR-0005](docs/ADR/0005-workflow-engine.md). A new node kind changes the
+  definition types, validation and the engine together, so propose it in an ADR
+  first.
+
 ## Contact
 
 The development team can be contacted via Microsoft Teams.

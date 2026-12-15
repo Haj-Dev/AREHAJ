@@ -14,22 +14,27 @@ This document is the baseline for implementing workflows on the backend. It buil
 
 Choices that the subject leaves to the group are marked **Decision**.
 
+> **Revision (2026-12-15):** the implementation differs from §8.1 and §8.2: the
+> backend is one Cargo package rather than a workspace, and a single runner task
+> does both scheduling and execution, without `ROLES`. See
+> [Differences from ADR-0005](../architecture.md#8-differences-from-adr-0005).
+
 ---
 
 ## 1. Vocabulary
 
-| Term           | Meaning                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| **Service**    | A third-party platform declared by the server (Gmail, GitHub, Discord…).                          |
-| **Connection** | A user's authorized link to a service: delegated credentials, encrypted at rest.                  |
-| **Action**     | An event type a service can produce (`gmail.email_received`). Detected by a **hook**.             |
-| **Reaction**   | A task the server performs in a service (`discord.send_message`).                                 |
-| **Node**       | One element of a workflow: `trigger`, `reaction` or `condition`.                                  |
+| Term           | Meaning                                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Service**    | A third-party platform declared by the server (Gmail, GitHub, Discord…).                                                         |
+| **Connection** | A user's authorized link to a service: delegated credentials, encrypted at rest.                                                 |
+| **Action**     | An event type a service can produce (`gmail.email_received`). Detected by a **hook**.                                            |
+| **Reaction**   | A task the server performs in a service (`discord.send_message`).                                                                |
+| **Node**       | One element of a workflow: `trigger`, `reaction` or `condition`.                                                                 |
 | **Sequence**   | An ordered list of reactions, optionally ended by one condition. The workflow body and each branch of a condition are sequences. |
-| **Workflow**   | A user-owned automation that can be enabled or disabled. It has one or more immutable **versions**. |
-| **Event**      | One detected occurrence of an action, identified by a stable **event key**.                       |
-| **Run**        | One execution of a workflow version, caused by one event. Made of **step** records.               |
-| **AREA**       | The smallest workflow: one trigger and one reaction.                                              |
+| **Workflow**   | A user-owned automation that can be enabled or disabled. It has one or more immutable **versions**.                              |
+| **Event**      | One detected occurrence of an action, identified by a stable **event key**.                                                      |
+| **Run**        | One execution of a workflow version, caused by one event. Made of **step** records.                                              |
+| **AREA**       | The smallest workflow: one trigger and one reaction.                                                                             |
 
 ---
 
@@ -77,10 +82,10 @@ A condition can only be the last element of its sequence, so two conditions can 
 
 The definition is a recursive structure, not a list of nodes and edges. "Merge" and "cycle" **cannot be expressed**, so no code is needed to detect them. Unknown fields are rejected when the JSON is read.
 
-| Alternative                   | Why not                                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Generic graph (nodes + edges) | Lets users express many invalid workflows, which then need a graph validator (no merge, no cycle, single entry, reachability). Only useful for a canvas builder. |
-| Flat list + `parent` field    | Tree constraints still have to be checked by code, and the walk order is implicit.                                                                           |
+| Alternative                                         | Why not                                                                                                                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Generic graph (nodes + edges)                       | Lets users express many invalid workflows, which then need a graph validator (no merge, no cycle, single entry, reachability). Only useful for a canvas builder.                     |
+| Flat list + `parent` field                          | Tree constraints still have to be checked by code, and the walk order is implicit.                                                                                                   |
 | Blocks that rejoin (if/else followed by more steps) | Allows independent checks one after another without duplication, but breaks "branches terminate the workflow" and makes references to nodes inside a branch conditional. Not chosen. |
 
 **Consequences**:
@@ -103,15 +108,15 @@ If this needs fixing later, no new route is required: on save, raise `next_node_
 
 A sequence is **effective** when it contains at least one reaction, at any depth.
 
-| Case                                         | Valid | Rationale                                                 |
-| -------------------------------------------- | ----- | --------------------------------------------------------- |
-| Trigger only                                 | ❌    | Does nothing.                                             |
-| Trigger + 1 reaction (AREA)                  | ✅    | Required by the subject.                                  |
-| Condition directly after trigger             | ✅    | The common "filter" use case.                             |
-| Condition directly at the start of a branch  | ✅    | A nested check with no reaction before it.                |
-| One branch not effective (empty)             | ✅    | Means "do nothing in that case".                          |
-| Neither branch of a condition effective      | ❌    | The condition has no effect: a builder mistake. Checked for **every** condition, at every depth. |
-| Body not effective (no reaction anywhere)    | ❌    | Same as trigger only.                                     |
+| Case                                        | Valid | Rationale                                                                                        |
+| ------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
+| Trigger only                                | ❌    | Does nothing.                                                                                    |
+| Trigger + 1 reaction (AREA)                 | ✅    | Required by the subject.                                                                         |
+| Condition directly after trigger            | ✅    | The common "filter" use case.                                                                    |
+| Condition directly at the start of a branch | ✅    | A nested check with no reaction before it.                                                       |
+| One branch not effective (empty)            | ✅    | Means "do nothing in that case".                                                                 |
+| Neither branch of a condition effective     | ❌    | The condition has no effect: a builder mistake. Checked for **every** condition, at every depth. |
+| Body not effective (no reaction anywhere)   | ❌    | Same as trigger only.                                                                            |
 
 ---
 
@@ -137,25 +142,40 @@ Value types: `string`, `text`, `number`, `boolean`, `datetime`, `url`, `email`, 
 ```jsonc
 {
   "catalogue_version": "2026-12-07.1",
-  "services": [{
-    "id": "gmail",
-    "name": { "en": "Gmail", "fr": "Gmail" },
-    "auth": { "kind": "oauth2", "provider": "google", "scopes": ["gmail.readonly", "gmail.send"] },
-    "actions": [{
-      "id": "gmail.email_received", "version": 1, "hook": { "kind": "poll", "default_interval_s": 60 },
-      "description": { "en": "A new email arrives", "fr": "Un nouvel e-mail arrive" },
-      "params": [],
-      "outputs": [
-        { "key": "message_id",      "type": "string",   "always": true },
-        { "key": "from",            "type": "email",    "always": true },
-        { "key": "subject",         "type": "string",   "always": true },
-        { "key": "body_text",       "type": "text",     "always": false },
-        { "key": "received_at",     "type": "datetime", "always": true },
-        { "key": "has_attachments", "type": "boolean",  "always": true }
-      ]
-    }],
-    "reactions": [ /* same shape */ ]
-  }]
+  "services": [
+    {
+      "id": "gmail",
+      "name": { "en": "Gmail", "fr": "Gmail" },
+      "auth": {
+        "kind": "oauth2",
+        "provider": "google",
+        "scopes": ["gmail.readonly", "gmail.send"],
+      },
+      "actions": [
+        {
+          "id": "gmail.email_received",
+          "version": 1,
+          "hook": { "kind": "poll", "default_interval_s": 60 },
+          "description": {
+            "en": "A new email arrives",
+            "fr": "Un nouvel e-mail arrive",
+          },
+          "params": [],
+          "outputs": [
+            { "key": "message_id", "type": "string", "always": true },
+            { "key": "from", "type": "email", "always": true },
+            { "key": "subject", "type": "string", "always": true },
+            { "key": "body_text", "type": "text", "always": false },
+            { "key": "received_at", "type": "datetime", "always": true },
+            { "key": "has_attachments", "type": "boolean", "always": true },
+          ],
+        },
+      ],
+      "reactions": [
+        /* same shape */
+      ],
+    },
+  ],
 }
 ```
 
@@ -183,12 +203,12 @@ Nodes in the other branch of any enclosing condition, and nodes inside nested br
 
 Example, with the tree of §2.1:
 
-| Referencing node | May reference                        | May not reference |
-| ---------------- | ------------------------------------ | ----------------- |
-| `C1` (condition) | `trigger`, `R1`                      | everything else   |
-| `A1`             | `trigger`, `R1`, `C1`                | `B1`, `C2`, `A2`, `A3` |
-| `A2`             | `trigger`, `R1`, `C1`, `A1`, `C2`    | `B1`, `A3`        |
-| `B1`             | `trigger`, `R1`, `C1`                | `A1`, `C2`, `A2`, `A3` |
+| Referencing node | May reference                     | May not reference      |
+| ---------------- | --------------------------------- | ---------------------- |
+| `C1` (condition) | `trigger`, `R1`                   | everything else        |
+| `A1`             | `trigger`, `R1`, `C1`             | `B1`, `C2`, `A2`, `A3` |
+| `A2`             | `trigger`, `R1`, `C1`, `A1`, `C2` | `B1`, `A3`             |
+| `B1`             | `trigger`, `R1`, `C1`             | `A1`, `C2`, `A2`, `A3` |
 
 The validator implements this as a scope that grows while it walks down the tree and is copied when it enters a branch, so each branch only sees what its own path added.
 
@@ -198,13 +218,13 @@ The key must also be one of the declared outputs of the referenced node's type, 
 
 An absent key and a `null` value are treated the same way.
 
-| Situation                                                        | Behavior                                                    |
-| ---------------------------------------------------------------- | ----------------------------------------------------------- |
+| Situation                                                        | Behavior                                                                                    |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Referenced node did not succeed                                  | Cannot happen: runs stop at the first failure, and §4.2 only allows nodes that already ran. |
-| `always: true` output missing                                    | Step **fails** with `missing_value` (connector bug).        |
-| `always: false` output missing, used inside text                 | Replaced by `""`.                                           |
-| `always: false` output missing, whole value of an optional param | The param is left out of the call.                          |
-| `always: false` output missing, whole value of a required param  | Step **fails** with `missing_value`.                        |
+| `always: true` output missing                                    | Step **fails** with `missing_value` (connector bug).                                        |
+| `always: false` output missing, used inside text                 | Replaced by `""`.                                                                           |
+| `always: false` output missing, whole value of an optional param | The param is left out of the call.                                                          |
+| `always: false` output missing, whole value of a required param  | Step **fails** with `missing_value`.                                                        |
 
 The builder warns when an `always: false` output is used as the whole value of a required param.
 
@@ -217,12 +237,12 @@ predicate = all[clause, …] | any[clause, …]      one level, at least 1 claus
 clause    = { left: ref | literal, op, right?: ref | literal }
 ```
 
-| Operators                                              | Operand types                         |
-| ------------------------------------------------------ | ------------------------------------- |
-| `equals`, `not_equals`                                 | any, both sides the same type         |
-| `contains`, `not_contains`, `starts_with`, `ends_with` | string types; case-insensitive        |
-| `gt`, `gte`, `lt`, `lte`                               | `number`, `datetime`                  |
-| `is_empty`, `is_not_empty`                             | any; `right` must be absent           |
+| Operators                                              | Operand types                  |
+| ------------------------------------------------------ | ------------------------------ |
+| `equals`, `not_equals`                                 | any, both sides the same type  |
+| `contains`, `not_contains`, `starts_with`, `ends_with` | string types; case-insensitive |
+| `gt`, `gte`, `lt`, `lte`                               | `number`, `datetime`           |
+| `is_empty`, `is_not_empty`                             | any; `right` must be absent    |
 
 **Missing operand**: treated as `null`. `is_empty(null)` is true, and every positive operator returns `false` on `null`. Negated operators are defined as `not` of their positive operator, so `not_equals(null, "x")` is `true`.
 
@@ -235,25 +255,30 @@ There is no regex operator in v1. Rust's `regex` crate runs in linear time, so o
 Create, update and the dry-run endpoint `POST /workflows/validate` (used by the builder for live feedback) all run the same validator. It returns **all** errors at once, each with a JSON Pointer so the builder can highlight the field. The HTTP status is 422, and the format is part of the OpenAPI contract.
 
 ```json
-{ "errors": [
-  { "code": "unknown_output", "path": "/branch/then/1/params/values",
-    "message": "node_2 does not publish 'file_link'" }
-] }
+{
+  "errors": [
+    {
+      "code": "unknown_output",
+      "path": "/branch/then/1/params/values",
+      "message": "node_2 does not publish 'file_link'"
+    }
+  ]
+}
 ```
 
-| Code                                                                       | Rule                                                                                   |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Code                                                                       | Rule                                                                                                         |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `invalid_shape`                                                            | JSON does not match the structure (unknown field, condition placed before a reaction in the same sequence…). |
-| `unsupported_schema_version`                                               | Unknown `schema_version`.                                                              |
-| `no_reaction`, `empty_condition`                                           | §2.4.                                                                                  |
-| `invalid_node_id`, `duplicate_node_id`                                     | §2.3.                                                                                  |
-| `too_many_nodes`, `too_deep`                                               | Above `WORKFLOW_MAX_NODES`, or condition nesting above `WORKFLOW_MAX_DEPTH`.           |
-| `unknown_action`, `unknown_reaction`                                       | Not in the catalogue, or the version was removed.                                      |
-| `missing_param`, `unknown_param`, `invalid_param`                          | Does not match the declared params.                                                    |
-| `not_templatable`, `invalid_template`                                      | §3, §4.1.                                                                              |
-| `unknown_node`, `unreachable_reference`, `unknown_output`, `type_mismatch` | §4.2.                                                                                  |
-| `invalid_predicate`                                                        | Operator not allowed for the operand types, or `right` present when it must be absent (or the reverse). |
-| `invalid_connection`                                                       | The connection is missing, belongs to another user or service, or lacks a required scope. |
+| `unsupported_schema_version`                                               | Unknown `schema_version`.                                                                                    |
+| `no_reaction`, `empty_condition`                                           | §2.4.                                                                                                        |
+| `invalid_node_id`, `duplicate_node_id`                                     | §2.3.                                                                                                        |
+| `too_many_nodes`, `too_deep`                                               | Above `WORKFLOW_MAX_NODES`, or condition nesting above `WORKFLOW_MAX_DEPTH`.                                 |
+| `unknown_action`, `unknown_reaction`                                       | Not in the catalogue, or the version was removed.                                                            |
+| `missing_param`, `unknown_param`, `invalid_param`                          | Does not match the declared params.                                                                          |
+| `not_templatable`, `invalid_template`                                      | §3, §4.1.                                                                                                    |
+| `unknown_node`, `unreachable_reference`, `unknown_output`, `type_mismatch` | §4.2.                                                                                                        |
+| `invalid_predicate`                                                        | Operator not allowed for the operand types, or `right` present when it must be absent (or the reverse).      |
+| `invalid_connection`                                                       | The connection is missing, belongs to another user or service, or lacks a required scope.                    |
 
 **Decision: parse, don't validate.** The validator does not answer "valid or not": it turns a `WorkflowDefinition` into a `CompiledWorkflow`, with templates parsed and references resolved. The executor only accepts a `CompiledWorkflow`, so it can never receive an unchecked definition.
 
@@ -457,15 +482,15 @@ The roles never call each other; they only share the database. Each role can the
 
 ### 8.2 Code layout (Cargo workspace)
 
-| Crate        | Contains                                                                                   | Depends on               |
-| ------------ | ------------------------------------------------------------------------------------------ | ------------------------ |
-| `domain`     | Definition and compiled types, template parser, predicate evaluator, validator. **Pure code: no IO, no async, no sqlx.** | —                        |
-| `catalogue`  | Descriptors, connector traits, `Registry`, `ConnectorError`                                 | `domain`                 |
-| `connectors` | One module per service (`gmail`, `github`, `discord`…)                                     | `catalogue`              |
-| `store`      | sqlx repositories, migrations                                                              | `domain`                 |
-| `engine`     | `Scheduler`, `Executor`, `Vault`, `RunQueue`                                               | `domain`, `catalogue`, `store` |
-| `api`        | axum routes, DTOs, OpenAPI (utoipa)                                                        | `domain`, `catalogue`, `store` |
-| `server`     | Binary: configuration, wiring, role selection                                              | all                      |
+| Crate        | Contains                                                                                                                 | Depends on                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| `domain`     | Definition and compiled types, template parser, predicate evaluator, validator. **Pure code: no IO, no async, no sqlx.** | —                              |
+| `catalogue`  | Descriptors, connector traits, `Registry`, `ConnectorError`                                                              | `domain`                       |
+| `connectors` | One module per service (`gmail`, `github`, `discord`…)                                                                   | `catalogue`                    |
+| `store`      | sqlx repositories, migrations                                                                                            | `domain`                       |
+| `engine`     | `Scheduler`, `Executor`, `Vault`, `RunQueue`                                                                             | `domain`, `catalogue`, `store` |
+| `api`        | axum routes, DTOs, OpenAPI (utoipa)                                                                                      | `domain`, `catalogue`, `store` |
+| `server`     | Binary: configuration, wiring, role selection                                                                            | all                            |
 
 - The business rules (validation, templates, conditions) are unit-tested without a database or network.
 - Adding a service means adding one module in `connectors` and one registration line. HOWTOCONTRIBUTE.md documents exactly that.
@@ -550,14 +575,14 @@ Each connector returns a stable `event_key` for every occurrence, normally the p
 1. **Cursor**, for efficiency: each poll only asks for new items.
 2. **`UNIQUE (workflow_id, event_key)`**, for correctness: overlapping polls, webhook redeliveries, or a crash between recording events and saving the cursor can never produce a second run. The constraint is per workflow, so two workflows watching the same mailbox each get their own run.
 
-| Action                                          | Event key                                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------------------- |
-| `gmail.email_received`                          | Gmail message ID                                                                |
-| `github.push`                                   | `X-GitHub-Delivery` (webhook), or `ref` + head commit SHA (poll)                |
-| `gdrive.file_created`, `gdocs.document_created` | File ID                                                                         |
-| `gcalendar.event_created`                       | Event ID                                                                        |
-| `gforms.response_submitted`                     | Response ID                                                                     |
-| `youtube.video_published`                       | Video ID                                                                        |
+| Action                                          | Event key                                                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `gmail.email_received`                          | Gmail message ID                                                                                                  |
+| `github.push`                                   | `X-GitHub-Delivery` (webhook), or `ref` + head commit SHA (poll)                                                  |
+| `gdrive.file_created`, `gdocs.document_created` | File ID                                                                                                           |
+| `gcalendar.event_created`                       | Event ID                                                                                                          |
+| `gforms.response_submitted`                     | Response ID                                                                                                       |
+| `youtube.video_published`                       | Video ID                                                                                                          |
 | `gsheets.row_added`                             | `{sheet_id}:{row_number}`. **Weak**: Sheets has no row IDs, so deleting rows can cause duplicates or missed rows. |
 
 `trigger_events` rows older than the retention period are deleted. The cursor already keeps old items from coming back.
@@ -576,9 +601,9 @@ pub trait RunQueue: Send + Sync {
 }
 ```
 
-| Implementation | `enqueue`                                         | `next`                                     |
-| -------------- | ------------------------------------------------- | ------------------------------------------ |
-| `TableQueue` (now)    | Does nothing: the `runs` row is the queue entry   | The claim query from §8.3                  |
+| Implementation        | `enqueue`                                               | `next`                                            |
+| --------------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| `TableQueue` (now)    | Does nothing: the `runs` row is the queue entry         | The claim query from §8.3                         |
 | `ApalisQueue` (later) | Pushes an `apalis-postgres` job in the same transaction | The apalis worker; `runs.locked_until` is dropped |
 
 Scheduler, executor, schema and API stay the same. What remains for ENG-ASYNC itself: separate executor deployments, concurrency set by configuration, a dead-letter path, and the evidence its acceptance criteria require.
@@ -820,16 +845,16 @@ pub enum StepError {
 
 Every route is served under `/api/v1`, and so are the OpenAPI document (`/api/v1/openapi.json`) and Swagger UI (`/api/v1/docs`). The paths in this document are relative to that prefix: `GET /catalogue` is `GET /api/v1/catalogue`.
 
-| Endpoint                                          | Client       | Purpose                                         |
-| ------------------------------------------------- | ------------ | ----------------------------------------------- |
-| `GET /catalogue`                                  | web, mobile  | Service discovery (§3).                         |
-| `GET /connections`, `POST`, `DELETE`, OAuth2 callback | web, mobile  | Connect and disconnect services.                |
-| `POST /workflows/validate`                        | web          | Live builder validation: 200 or 422 (§5).       |
-| `POST /workflows`, `PUT /workflows/{id}`          | web          | Create a workflow, or save a new version.       |
-| `GET /workflows`, `GET /workflows/{id}`           | web, mobile  | List and detail.                                |
-| `PATCH /workflows/{id}` `{ "enabled": bool }`     | web, mobile  | Enable (sets up the trigger) or disable.        |
-| `GET /workflows/{id}/runs`, `GET /runs/{id}`      | web, mobile  | Run history with steps.                         |
-| `POST /hooks/{workflow_id}/{secret}`              | providers    | Webhook intake; not called by the clients.      |
+| Endpoint                                              | Client      | Purpose                                    |
+| ----------------------------------------------------- | ----------- | ------------------------------------------ |
+| `GET /catalogue`                                      | web, mobile | Service discovery (§3).                    |
+| `GET /connections`, `POST`, `DELETE`, OAuth2 callback | web, mobile | Connect and disconnect services.           |
+| `POST /workflows/validate`                            | web         | Live builder validation: 200 or 422 (§5).  |
+| `POST /workflows`, `PUT /workflows/{id}`              | web         | Create a workflow, or save a new version.  |
+| `GET /workflows`, `GET /workflows/{id}`               | web, mobile | List and detail.                           |
+| `PATCH /workflows/{id}` `{ "enabled": bool }`         | web, mobile | Enable (sets up the trigger) or disable.   |
+| `GET /workflows/{id}/runs`, `GET /runs/{id}`          | web, mobile | Run history with steps.                    |
+| `POST /hooks/{workflow_id}/{secret}`                  | providers   | Webhook intake; not called by the clients. |
 
 ---
 
@@ -853,36 +878,82 @@ When an invoice email arrives, file it, log it and acknowledge it. Then, if it c
 ```json
 {
   "schema_version": 1,
-  "trigger": { "action": "gmail.email_received", "connection_id": "<google>", "params": {} },
+  "trigger": {
+    "action": "gmail.email_received",
+    "connection_id": "<google>",
+    "params": {}
+  },
   "body": {
     "steps": [],
     "branch": {
       "id": "node_1",
-      "predicate": { "all": [
-        { "left": { "ref": "trigger.subject" }, "op": "contains", "right": { "literal": "invoice" } },
-        { "left": { "ref": "trigger.has_attachments" }, "op": "equals", "right": { "literal": true } }
-      ] },
+      "predicate": {
+        "all": [
+          {
+            "left": { "ref": "trigger.subject" },
+            "op": "contains",
+            "right": { "literal": "invoice" }
+          },
+          {
+            "left": { "ref": "trigger.has_attachments" },
+            "op": "equals",
+            "right": { "literal": true }
+          }
+        ]
+      },
       "then": {
         "steps": [
-          { "id": "node_2", "reaction": "gdrive.upload_file", "connection_id": "<google>",
-            "params": { "folder": "Invoices", "source_message_id": "{{ trigger.message_id }}" } },
-          { "id": "node_3", "reaction": "gsheets.add_row", "connection_id": "<google>",
-            "params": { "spreadsheet_id": "<sheet>",
-                        "values": "{{ trigger.received_at }};{{ trigger.from }};{{ node_2.file_url }}" } },
-          { "id": "node_4", "reaction": "gmail.send_email", "connection_id": "<google>",
-            "params": { "to": "{{ trigger.from }}", "subject": "Re: {{ trigger.subject }}",
-                        "body": "Thanks, your invoice has been received." } }
+          {
+            "id": "node_2",
+            "reaction": "gdrive.upload_file",
+            "connection_id": "<google>",
+            "params": {
+              "folder": "Invoices",
+              "source_message_id": "{{ trigger.message_id }}"
+            }
+          },
+          {
+            "id": "node_3",
+            "reaction": "gsheets.add_row",
+            "connection_id": "<google>",
+            "params": {
+              "spreadsheet_id": "<sheet>",
+              "values": "{{ trigger.received_at }};{{ trigger.from }};{{ node_2.file_url }}"
+            }
+          },
+          {
+            "id": "node_4",
+            "reaction": "gmail.send_email",
+            "connection_id": "<google>",
+            "params": {
+              "to": "{{ trigger.from }}",
+              "subject": "Re: {{ trigger.subject }}",
+              "body": "Thanks, your invoice has been received."
+            }
+          }
         ],
         "branch": {
           "id": "node_5",
-          "predicate": { "any": [
-            { "left": { "ref": "trigger.from" }, "op": "ends_with", "right": { "literal": "@priority-supplier.com" } }
-          ] },
+          "predicate": {
+            "any": [
+              {
+                "left": { "ref": "trigger.from" },
+                "op": "ends_with",
+                "right": { "literal": "@priority-supplier.com" }
+              }
+            ]
+          },
           "then": {
             "steps": [
-              { "id": "node_6", "reaction": "discord.send_message", "connection_id": "<discord>",
-                "params": { "channel_id": "<channel>",
-                            "content": "Priority invoice from {{ trigger.from }}: {{ node_2.file_url }}" } }
+              {
+                "id": "node_6",
+                "reaction": "discord.send_message",
+                "connection_id": "<discord>",
+                "params": {
+                  "channel_id": "<channel>",
+                  "content": "Priority invoice from {{ trigger.from }}: {{ node_2.file_url }}"
+                }
+              }
             ]
           },
           "else": {}
