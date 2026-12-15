@@ -25,4 +25,3 @@ Use of Trivy for dependency scanning, as it is a widely used and actively mainta
 ## References
 
 - [SYS-SEC](SYS-SECRETS.md)
-
