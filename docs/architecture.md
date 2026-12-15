@@ -4,16 +4,16 @@ This is the entry point to the technical documentation. It describes the whole
 system: its parts, how they communicate, and where each topic is documented in
 depth. Read it before the component documents it links to.
 
-| Topic                                                                                       | Document                                                                     |
-| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Workflow model, data between nodes, validation, failure semantics, hooks, persistence model | [ADR-0005: Workflow engine](ADR/0005-workflow-engine.md)                     |
-| Backend modules, request flows, adding a connector                                          | [backend/architecture.md](../backend/architecture.md)                        |
-| Technology choices                                                                          | [ADR index](ADR/README.md) and [comparative studies](comparative%20studies/) |
-| Selected additional features                                                                | [Feature plans](feature%20plans/Phase-1/)                                    |
-| Building and running the stack                                                              | [README.md](../README.md)                                                    |
-| Kubernetes deployment                                                                       | [charts/arehaj/README.md](../charts/arehaj/README.md)                        |
-| Database backup and restore                                                                 | [backend/db/restore_backup.md](../backend/db/restore_backup.md)              |
-| Contribution process                                                                        | [CONTRIBUTING.md](../CONTRIBUTING.md)                                        |
+| Topic                                                                                       | Document                                                                   |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Workflow model, data between nodes, validation, failure semantics, hooks, persistence model | [ADR-0005: Workflow engine](ADR/0005-workflow-engine.md)                   |
+| Backend modules, request flows, adding a connector                                          | [backend/architecture.md](../backend/architecture.md)                      |
+| Technology choices                                                                          | [ADR index](ADR/README.md) and [comparative studies](comparative_studies/) |
+| Selected additional features                                                                | [Feature plans](feature_plans/phase_1/)                                    |
+| Building and running the stack                                                              | [README.md](../README.md)                                                  |
+| Kubernetes deployment                                                                       | [charts/arehaj/README.md](../charts/arehaj/README.md)                      |
+| Database backup and restore                                                                 | [backend/db/restore_backup.md](../backend/db/restore_backup.md)            |
+| Contribution process                                                                        | [CONTRIBUTING.md](../CONTRIBUTING.md)                                      |
 
 ## 1. System overview
 
@@ -173,9 +173,7 @@ trigger that hit it.
 ```json
 {
   "catalogue_version": "2026-12-07.1",
-  "services": [
-    /* ServiceDescriptor[] */
-  ]
+  "services": [/* ServiceDescriptor[] */]
 }
 ```
 

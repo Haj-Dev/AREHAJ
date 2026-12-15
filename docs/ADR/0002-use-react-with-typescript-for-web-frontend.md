@@ -68,7 +68,7 @@ Validate accessibility, browser navigation, responsive layouts, session expiry, 
 
 ## References
 
-- [Web frontend comparative study](../comparative%20studies/Web-Frontend-Comparison.md)
+- [Web frontend comparative study](../comparative_studies/Web-Frontend-Comparison.md)
 - [ADR-0001: Rust backend](0001-use-rust-for-backend.md)
 - [ADR-0003: Flutter Android application](0003-use-flutter-for-android.md)
 - [ADR-0004: PostgreSQL database](0004-use-postgresql-for-database.md)

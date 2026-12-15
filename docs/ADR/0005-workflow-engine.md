@@ -8,9 +8,9 @@ This document is the baseline for implementing workflows on the backend. It buil
 
 - [ADR-0001: Rust backend](./0001-use-rust-for-backend.md)
 - [ADR-0004: PostgreSQL database](./0004-use-postgresql-for-database.md) (JSONB used selectively; §6 explains why)
-- [ENG-ASYNC](../feature%20plans/Phase-1/ENG-ASYNC.md): **confirmed, implemented later**. §8 describes how it plugs in.
-- [SEC-CRYPTO](../feature%20plans/Phase-1/SEC-CRYPTO.md): delegated tokens are encrypted at the application level.
-- [SYS-K8S](../feature%20plans/Phase-1/SYS-K8S.md): several replicas must be able to run safely side by side.
+- [ENG-ASYNC](../feature_plans/phase_1/ENG-ASYNC.md): **confirmed, implemented later**. §8 describes how it plugs in.
+- [SEC-CRYPTO](../feature_plans/phase_1/SEC-CRYPTO.md): delegated tokens are encrypted at the application level.
+- [SYS-K8S](../feature_plans/phase_1/SYS-K8S.md): several replicas must be able to run safely side by side.
 
 Choices that the subject leaves to the group are marked **Decision**.
 
@@ -171,9 +171,7 @@ Value types: `string`, `text`, `number`, `boolean`, `datetime`, `url`, `email`, 
           ],
         },
       ],
-      "reactions": [
-        /* same shape */
-      ],
+      "reactions": [/* same shape */],
     },
   ],
 }
