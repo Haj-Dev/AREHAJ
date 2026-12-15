@@ -183,3 +183,9 @@ docker compose run --rm --build android
 The APK is written to `out/app-release.apk`. The default target is
 `android-arm64` for physical devices. For an x86 emulator, set `TARGET` in
 `.env` to `android-x64` before building.
+
+## All at once
+
+```sh
+docker compose --profile android up --build
+```
