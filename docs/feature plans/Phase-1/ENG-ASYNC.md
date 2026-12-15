@@ -1,6 +1,6 @@
 # ENG-ASYNC - Asynchronous execution
 
-- **Status**: Accepted as consideration
+- **Status**: Accepted as planned
 - **Date**: 2026-11-25
 
 ## Added Features

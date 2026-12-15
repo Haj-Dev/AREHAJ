@@ -23,8 +23,12 @@ backend/
     ├── main.rs
     ├── lib.rs
     ├── api.rs
+    ├── metadata.rs
     ├── oauth.rs
+    ├── openapi.rs
+    ├── runner.rs
     ├── store.rs
+    ├── user.rs
     ├── connectors/
     └── workflow/
 ```
@@ -41,10 +45,12 @@ backend/
 
 | File | Responsibility |
 | --- | --- |
-| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, loads cookie/OAuth secrets, registers Gmail connectors, starts the workflow runner, mounts API routers, and serves HTTP on port `8080`. Every route is served under `/api/v1` (`openapi::API_PREFIX`), the OpenAPI document included. It also still contains the demo `GET /api/v1/hello` endpoint. |
-| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `openapi`, `runner`, `store`, and `workflow` modules for the binary and tests. |
-| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /api/v1/openapi.json` and Swagger UI at `GET /api/v1/docs`. Application routes are registered with `utoipa_axum::OpenApiRouter` and `#[utoipa::path]`; the document and UI delivery routes are plain Axum routes. Route tests call `assert_documented` to fail when a tested response's status or media type is missing from the document. |
-| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes under `/api/v1`: `GET /catalogue`, `GET /connections`, `POST /workflows/validate`, and the workflow routes `GET`/`POST /workflows` and `GET`/`PUT`/`PATCH`/`DELETE /workflows/{id}`. They are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
+| [`src/main.rs`](src/main.rs) | Starts the PostgreSQL pool, loads cookie/OAuth secrets, registers Gmail connectors, starts the workflow runner, mounts the account, OAuth and workflow routers, and serves HTTP on port `8080`. Every route is served under `/api/v1` (`openapi::API_PREFIX`), the OpenAPI document included, except `GET /version`. |
+| [`src/lib.rs`](src/lib.rs) | Declares the reusable `api`, `connectors`, `oauth`, `openapi`, `runner`, `store`, and `workflow` modules for the binary and tests. `user` and `metadata` are declared by `main.rs` and belong to the binary only. |
+| [`src/user.rs`](src/user.rs) | Local accounts: `POST /user/register` (Argon2 hash, verification email over SMTP), `GET /user/verify`, `POST /user/login` (sets the encrypted private `id` cookie, refuses unverified accounts), `POST /user/logout`, and `DELETE /user/delete_me`. |
+| [`src/metadata.rs`](src/metadata.rs) | `AppState` shared by the account routes: the database pool and the cookie key. |
+| [`src/openapi.rs`](src/openapi.rs) | Serves the OpenAPI document at `GET /api/v1/openapi.json`, Swagger UI at `GET /api/v1/docs`, and the release tag at `GET /version`. Application routes are registered with `utoipa_axum::OpenApiRouter` and `#[utoipa::path]`; the document and UI delivery routes are plain Axum routes. Route tests call `assert_documented` to fail when a tested response's status or media type is missing from the document. |
+| [`src/api.rs`](src/api.rs) | Workflow-facing HTTP routes under `/api/v1`: `GET /catalogue`, `GET /session`, `GET /connections`, `POST /workflows/validate`, the workflow routes `GET`/`POST /workflows` and `GET`/`PUT`/`PATCH`/`DELETE /workflows/{id}`, and the run history `GET /workflows/{id}/runs`. They are scoped to the user ID in the login flow's encrypted private cookie and load that user's connections. |
 | [`src/oauth.rs`](src/oauth.rs) | Google authorization-code OAuth with PKCE and encrypted token storage; also provides the runner's credential vault for decrypting and refreshing Gmail access tokens. The start route requires the login flow's encrypted `id` cookie; the callback validates and consumes one-time DB state, exchanges the code, checks Gmail scopes, fetches the Gmail profile, and saves encrypted tokens in `connections`. |
 | [`src/store.rs`](src/store.rs) | PostgreSQL repository for workflow CRUD, immutable versioning, trigger state, connections, and atomic node ID allocation. |
 | [`src/connectors/mod.rs`](src/connectors/mod.rs) | Connector module index. |
@@ -146,9 +152,15 @@ Before considering a connector ready, verify that:
 
 1. The PostgreSQL image runs `db/schema.sql` when creating a fresh data directory.
 2. `main.rs` creates a PostgreSQL pool using SQLx `PgConnectOptions` and retries while the database starts; it does not apply schema changes.
-3. Startup loads `SECRET_BYTES`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `CONNECTION_ENCRYPTION_KEY`.
+3. Startup loads `SECRET_BYTES`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `CONNECTION_ENCRYPTION_KEY`. The SMTP variables and `PUBLIC_APP_URL` are read when a verification email is sent.
 4. Gmail action/reaction implementations are registered in a shared `Registry`; the runner starts polling active triggers and draining queued runs.
-5. The OAuth router and workflow API router are merged into the Axum application.
+5. The account, OAuth and workflow API routers are merged and nested under `/api/v1`; `GET /version` is added at the root.
+
+Account flow:
+
+1. `POST /api/v1/user/register` stores the email and an Argon2 password hash, and emails a verification link built from `PUBLIC_APP_URL`. If the email cannot be sent, nothing is stored.
+2. `GET /api/v1/user/verify` marks the account as verified.
+3. `POST /api/v1/user/login` checks the password of a verified account and sets the private `id` cookie, which every protected route reads.
 
 OAuth connection flow:
 
@@ -207,7 +219,17 @@ curl --include --silent --show-error \
     }'
 ```
 
-Replace the example connection ID with the UUID of the user's connected Gmail account. Validation requires the login flow's encrypted private cookie. Login/register routes are not mounted by this backend entry point yet, so this cookie must come from the corresponding auth integration; do not fabricate a plain `id` cookie.
+Replace the example connection ID with the UUID of the user's connected Gmail account. Validation requires the login flow's encrypted private cookie. Get it by logging in with a verified account; a plain `id` cookie is rejected:
+
+```sh
+curl --fail-with-body --silent --show-error \
+    --cookie-jar cookies.txt \
+    --request POST "$API/user/login" \
+    --header 'Content-Type: application/json' \
+    --data '{"email": "you@example.com", "password": "your-password"}'
+```
+
+Then add `--cookie cookies.txt` to the validation request.
 
 To create and persist it, send a name and a nested definition to `POST /workflows`:
 
@@ -253,6 +275,8 @@ The expected variables are listed in the repository's [`.env.example`](../.env.e
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: Google OAuth web-client credentials.
 - `GOOGLE_REDIRECT_URI`: registered callback URL, `/api/v1/oauth/google/callback`; HTTPS is required except for localhost development.
 - `CONNECTION_ENCRYPTION_KEY`: base64url without padding for a random 32-byte token-encryption key.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`: SMTP relay used for verification emails (STARTTLS; defaults `smtp.gmail.com:587`).
+- `PUBLIC_APP_URL`: public base URL used to build verification links (default `http://localhost:8000`).
 - PostgreSQL credentials and connection variables: configured by Compose for the database and backend.
 
 The OAuth callback URL must exactly match an authorized redirect URI in Google Cloud Console, and the Gmail API must be enabled for that Google project.
@@ -262,7 +286,8 @@ The OAuth callback URL must exactly match an authorized redirect URI in Google C
 - The workflow runner currently supports polling triggers. Webhook actions need an intake route and subscription lifecycle before they can run.
 - Runs use leases and are retried after worker crashes; an external reaction may execute more than once if the process crashes before its outcome is persisted. Connector idempotency is important.
 - Database schema changes must be reflected in `db/schema.sql` and will only be applied automatically to newly initialized PostgreSQL data directories. Existing volumes require a deliberate, separately applied SQL update or recreation after backing up data. Keep the corresponding files in `charts/arehaj/files/` in sync.
-- Startup currently reads standard PostgreSQL environment variables through `PgConnectOptions`; verify the backend container provides matching `PGHOST`, `PGUSER`, `PGPASSWORD`, and `PGDATABASE` settings (Compose currently declares `DATABASE_URL`).
+- Startup reads the standard PostgreSQL environment variables (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`) through `PgConnectOptions`; Compose and the Helm chart set them. `DATABASE_URL` is not read.
+- External identity (OIDC) login is not implemented yet; only local accounts exist.
 
 ## Development Checks
 

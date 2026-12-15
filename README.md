@@ -4,6 +4,9 @@
 
 Action REAction but with blue sharks
 
+For how the system is built, start with the
+[architecture overview](docs/architecture.md).
+
 ## Run the web app and API
 
 The recommended setup uses Docker Compose (or Podman Compose). It builds the
