@@ -10,6 +10,9 @@ These records document AREHAJ's accepted technology selections. **Accepted** rec
 | [0002](0002-use-react-with-typescript-for-web-frontend.md) | Use React with TypeScript for the browser frontend | Accepted | 2026-11-23 |
 | [0003](0003-use-flutter-for-android.md)                    | Use Flutter for the Android application            | Accepted | 2026-11-23 |
 | [0004](0004-use-postgresql-for-database.md)                | Use PostgreSQL as the authoritative database       | Accepted | 2026-11-23 |
+| [0006](0006-backend-dependencies.md)                        | Backend dependency stack                            | Accepted | 2026-11-23 |
+| [0007](0007-web-dependencies.md)                            | Web application dependencies and tooling            | Accepted | 2026-11-24 |
+| [0008](0008-mobile-dependencies.md)                         | Mobile application dependencies and SDK range       | Accepted | 2026-11-24 |
 
 ## Selected Architecture
 
